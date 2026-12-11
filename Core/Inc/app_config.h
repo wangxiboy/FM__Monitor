@@ -1,0 +1,135 @@
+﻿/*
+ * app_config.h —— 全工程唯一的参数中心（single source of truth）
+ * ============================================================================
+ * 规矩（组长定的，评审时逐条查）：
+ *   1. 任何 .c 里不许出现"魔法数字"，要调参数一律来这里加宏；
+ *   2. 本文件只有组长（成员B）能改，改完必须通知全组重新编译；
+ *   3. 每个宏后面都写了单位和取值范围，别猜。
+ *
+ * 功能裁剪（0/1）：
+ *   把某个模块置 0，对应 .c 里的实现会被空桩替代，工程照样编过、照样能烧，
+ *   只是那条功能不出来。别人改代码时最怕"少个文件编不过"，这条就是防它的。
+ * ============================================================================
+ */
+#ifndef APP_CONFIG_H
+#define APP_CONFIG_H
+
+/* ---------------------------------------------------------------- 版本 */
+#define FM_FW_VERSION           "1.0.0"
+#define FM_HW_VERSION           "F103C8+5767"
+
+/* ------------------------------------------------- 功能裁剪开关 0/1 */
+#define FM_ENABLE_OLED          1   /* 0.96" OLED 显示     */
+#define FM_ENABLE_KEY           1   /* 按键 PB0/PB1        */
+#define FM_ENABLE_AUDIO         0   /* ADC 音频取证（需 SD）*/
+#define FM_ENABLE_SD            0   /* MicroSD + FatFs     */
+#define FM_ENABLE_NET           1   /* ESP8266 上报        */
+#define FM_ENABLE_CONSOLE       1   /* 串口命令行          */
+#define FM_ENABLE_WDG           1   /* 独立看门狗（调试时可置 0 关掉）*/
+#define FM_USE_IF_FINGERPRINT   0   /* IF 频偏判据：需实测标定阈值后置 1 */
+
+/* 硬件在环仿真（无模块时先用假数据跑通链路） */
+#define FM_USE_MOCK_TEA         0   /* 1=TEA5767 用查表假数据 */
+#define FM_USE_MOCK_ESP         0   /* 1=ESP8266 用假状态机   */
+
+/* --------------------------------------------- 频段与扫描（单位 0.1MHz） */
+#define FM_FREQ_MIN             875u    /* 87.5 MHz                     */
+#define FM_FREQ_MAX             1080u   /* 108.0 MHz                    */
+#define FM_POINTS               (FM_FREQ_MAX - FM_FREQ_MIN + 1u)  /* 206 */
+#define FM_DWELL_MS             20u     /* 每点驻留，等 AGC 稳定         */
+#define FM_SAMPLES_PER_POINT    3u      /* 每点读 3 次取中值             */
+#define FM_SCAN_PERIOD_S        300u    /* 全频段扫描周期 5 min          */
+#define FM_FAST_PERIOD_S        60u     /* 告警频段加密巡检 1 min        */
+#define FM_FINE_STEP_KHZ        25u     /* 可疑点微调复扫步进            */
+#define FM_FINE_SPAN_KHZ        100u    /* 可疑点复扫半宽 ±100 kHz        */
+
+/* -------------------------------------------------------- 判决阈值 */
+#define FM_NOISE_FLOOR_PCT      30u     /* 噪声底取 30% 分位             */
+#define FM_THR_MARGIN           4u      /* 门限 = 噪声底 + 4 级          */
+#define FM_ALARM_THRESHOLD      6u      /* 风险分 ≥ 6 出告警             */
+#define FM_HIT_NEEDED           3u      /* 连续 3 轮命中才升级 ALARM     */
+#define FM_HIT_CLEAR            5u      /* 连续 5 轮未命中才 CLOSED      */
+#define FM_LEVEL_JUMP           4u      /* 高于白名单上限 4 级 = 突变    */
+#define FM_IF_OFFSET_MAX        6u      /* IF 计数偏差门限               */
+#define FM_WLB_MIN_HITS_PCT     60u     /* 建库：至少 60% 轮次出现过才算台 */
+#define FM_WLB_MIN_ROUNDS       6u      /* 建库：少于 6 轮不许提交        */
+#define FM_NIGHT_START_H        0u      /* 夜间时段起 00:00              */
+#define FM_NIGHT_END_H          5u      /* 夜间时段止 05:00              */
+
+/* ------------------------------------------------------------ 容量 */
+#define FM_WL_MAX               40u     /* 白名单最多 40 条 × 16B = 640B */
+#define FM_ALARM_Q_LEN          8u
+#define FM_CMD_Q_LEN            4u
+#define FM_LOG_PAGES            6u      /* 6 页 × 64 条 × 16B = 384 条    */
+#define FM_LOG_REC_PER_PAGE     64u
+#define FM_NET_CACHE_LEN        24u    /* 断网缓存条数                  */
+#define FM_AUDIO_CHUNK          512u    /* 音频分片字节                  */
+#define FM_AUDIO_SECONDS        10u     /* 单次取证时长                  */
+
+/* -------------------------------------------------- 内部 Flash 布局 */
+#define FM_FLASH_DATA_BASE      0x0800E000u   /* 数据区起点（链接脚本已保留）*/
+#define FM_FLASH_PAGE_SIZE      1024u
+#define FM_WL_PAGE_A            0x0800E000u   /* 白名单 A 页                */
+#define FM_WL_PAGE_B            0x0800E400u   /* 白名单 B 页                */
+#define FM_LOG_PAGE_BASE        0x0800E800u   /* 日志 6 页                  */
+
+/* ------------------------------------------------------------ 引脚 */
+#define FM_PIN_LED_RUN          13u     /* PC13 心跳 1Hz                  */
+#define FM_PIN_LED_ALARM        5u      /* PB5  告警常亮                  */
+#define FM_PIN_KEY1             0u      /* PB0  短按切页 / 长按配网       */
+#define FM_PIN_KEY2             1u      /* PB1  短按立即扫描              */
+#define FM_PIN_I2C_SCL          6u      /* PB6  I2C1 SCL → TEA5767        */
+#define FM_PIN_I2C_SDA          7u      /* PB7  I2C1 SDA → TEA5767        */
+#define FM_PIN_OLED_SCL         8u      /* PB8  软件 I2C → OLED           */
+#define FM_PIN_OLED_SDA         9u      /* PB9  软件 I2C → OLED           */
+#define FM_PIN_ESP_RST          12u     /* PB12 → ESP8266 RST（低复位）    */
+#define FM_PIN_ESP_CHPD         13u     /* PB13 → ESP8266 CH_PD（高使能）  */
+#define FM_PIN_SD_CS            4u      /* PA4  SD 片选                   */
+#define FM_PIN_ADC_AUDIO        1u      /* PA1  ADC1_IN1 音频输入         */
+
+/* -------------------------------------------------- 外设地址与速率 */
+#define FM_TEA5767_ADDR         0x60u   /* 7 位地址                       */
+#define FM_OLED_ADDR            0x3Cu   /* 7 位地址                       */
+#define FM_I2C_SPEED_HZ         100000u
+#define FM_ESP_BAUD             115200u
+#define FM_DEBUG_BAUD           115200u
+#define FM_ADC_SAMPLE_HZ        8000u   /* 音频采样率（取证用）            */
+
+/* ------------------------------------------------------------ 任务 */
+/* 优先级：数值越大越高。扫描最高（数据错了整条链都错），显示最低。 */
+#define FM_TASK_SCAN_PRIO       4
+#define FM_TASK_SCAN_STACK      176u
+#define FM_TASK_JUDGE_PRIO      3
+#define FM_TASK_JUDGE_STACK      224u
+#define FM_TASK_NET_PRIO        2
+#define FM_TASK_NET_STACK      240u
+#define FM_TASK_AUDIO_PRIO      2
+#define FM_TASK_AUDIO_STACK      160u
+#define FM_TASK_UI_PRIO         1
+#define FM_TASK_UI_STACK      176u
+#define FM_TASK_MON_PRIO        1
+#define FM_TASK_MON_STACK      128u
+
+#define FM_TASK_NET_TICK_MS     100u    /* AT 状态机推进间隔              */
+#define FM_TASK_UI_TICK_MS      200u    /* OLED 刷新间隔                  */
+#define FM_TASK_MON_TICK_MS     1000u   /* 喂狗与统计间隔                 */
+
+/* --------------------------------------------------------- 网络默认值 */
+/* 交付前改成现场路由器的 SSID / 密码；也可用串口命令 CFG 运行时改并存入 Flash */
+#define FM_NET_SSID             "FM_MONITOR"
+#define FM_NET_PASS             "12345678"
+#define FM_NET_SERVER_IP        "192.168.4.2"
+#define FM_NET_SERVER_PORT      8080u
+
+#define FM_NET_HB_MS            30000u  /* 心跳周期                       */
+#define FM_NET_SPEC_MS          300000u /* 频谱快照周期                   */
+#define FM_NET_RETRY_MAX        5u      /* 重连退避次数上限（2^5=32s）     */
+
+/* ------------------------------------------------------------ 其他 */
+#define FM_UART_RX_BUF          512u    /* ESP8266 接收环形缓冲           */
+#define FM_DBG_RING_BUF         512u    /* 调试串口发送环形缓冲           */
+#define FM_LOG_LINE_MAX         128u    /* 单条日志最长字节               */
+#define FM_CONSOLE_LINE_MAX     64u     /* 串口命令行最长字节             */
+#define FM_WDG_TIMEOUT_MS       2000u   /* 独立看门狗超时                 */
+
+#endif /* APP_CONFIG_H */

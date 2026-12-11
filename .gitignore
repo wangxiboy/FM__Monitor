@@ -1,0 +1,35 @@
+# ---- 编译产物（不进仓库） ----
+Build/
+MDK-ARM/Objects/
+MDK-ARM/Listings/
+MDK-ARM/DebugConfig/
+MDK-ARM/*.uvguix.*
+MDK-ARM/*.scvd
+*.map
+*.lst
+*.dep
+*.crf
+*.o
+*.d
+*.axf
+*.lnp
+*.htm
+*.build_log.htm
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# ---- 上位机运行数据 ----
+HOST/pc_monitor/data/
+HOST/pc_monitor/__pycache__/
+*.csv
+!Docs/*.csv
+
+# ---- 临时 ----
+_dl/
+*.log
+build.log

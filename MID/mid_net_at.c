@@ -1,0 +1,325 @@
+﻿/*
+ * mid_net_at.c —— 上报节拍
+ * ============================================================================
+ * 三路数据：
+ *   心跳  每 30s 一条，用来让上位机知道"节点还活着"；
+ *   频谱  每 5min（或收到 REPORT 命令）一条；
+ *   告警  一旦产生立刻发，发不出去进缓存，恢复后按序号补传。
+ * ============================================================================
+ */
+#define LOG_TAG "NET"
+
+#include <string.h>
+
+#include "mid_net_at.h"
+#include "mid_proto.h"
+#include "bsp_esp8266.h"
+#include "mid_time.h"
+#include "os_port.h"
+#include "fmt.h"
+#include "log.h"
+
+#if !FM_ENABLE_NET
+/* 关掉网络时的空实现：工程照样编译、照样运行，只是不联网 */
+int net_init(void) { return APP_OK; }
+void net_poll(void) { }
+int net_is_up(void) { return 0; }
+const char *net_state_str(void) { return "DISABLED"; }
+int net_send_alarm(const alarm_t *a) { (void)a; return APP_ERR_UNSUP; }
+int net_send_spec(const spectrum_t *s) { (void)s; return APP_ERR_UNSUP; }
+void net_request_spec(void) { }
+int net_sync_time(void) { return APP_ERR_UNSUP; }
+void net_set_cmd_cb(net_cmd_cb_t cb) { (void)cb; }
+void net_stat(net_stat_t *out) { if (out) { memset(out, 0, sizeof(*out)); } }
+
+#else   /* FM_ENABLE_NET */
+
+static uint16_t     s_seq;
+static uint32_t     s_last_hb;
+static uint32_t     s_last_spec;
+static uint8_t      s_spec_pending;
+static net_cmd_cb_t s_cmd_cb;
+
+typedef struct {
+    alarm_t  item;
+    uint8_t  used;
+} net_cache_slot_t;
+
+static net_cache_slot_t s_cache[FM_NET_CACHE_LEN];
+static uint16_t         s_cache_n;
+
+static net_stat_t s_stat;
+
+
+
+/* TXT 行队列：深度 12 × 64B，够一次 CAND 表的前几行；满了就丢并计数 */
+#define NET_TXT_LEN   64u
+#define NET_TXT_Q     12u
+typedef struct { char s[NET_TXT_LEN]; } net_txt_t;
+static os_queue_t s_txt_q;
+
+/* ------------------------------------------------------------ 发送封装 */
+static int send_frame(char *buf, uint16_t len)
+{
+    int rc;
+
+    if (len == 0u) {
+        return APP_ERR;
+    }
+    rc = esp_send((const uint8_t *)buf, (uint16_t)(len - 1u));  /* 去掉结尾 0 */
+    if (rc == APP_OK) {
+        s_stat.sent_ok++;
+    } else {
+        s_stat.sent_fail++;
+    }
+    return rc;
+}
+
+static int send_hb(void)
+{
+    char buf[PROTO_MAX_LEN];
+    uint16_t n = proto_pack_hb(buf, sizeof(buf), s_seq++);
+    return send_frame(buf, n);
+}
+
+static int send_spec_now(const spectrum_t *s)
+{
+    char buf[PROTO_MAX_LEN];
+    uint16_t n = proto_pack_spec(buf, sizeof(buf), s, s_seq++);
+    return send_frame(buf, n);
+}
+
+/* ------------------------------------------------------------ 缓存 */
+static void cache_put(const alarm_t *a)
+{
+    uint16_t i;
+
+    /* 同一频点只留最新的一条，避免刷屏式重复 */
+    for (i = 0; i < FM_NET_CACHE_LEN; i++) {
+        if (s_cache[i].used && s_cache[i].item.freq == a->freq) {
+            s_cache[i].item = *a;
+            return;
+        }
+    }
+    for (i = 0; i < FM_NET_CACHE_LEN; i++) {
+        if (!s_cache[i].used) {
+            s_cache[i].item = *a;
+            s_cache[i].used = 1u;
+            s_cache_n++;
+            s_stat.cached = s_cache_n;
+            return;
+        }
+    }
+    /* 满了：丢最旧的一条（下标 0 是最早的） */
+    for (i = 1; i < FM_NET_CACHE_LEN; i++) {
+        s_cache[i - 1u] = s_cache[i];
+    }
+    s_cache[FM_NET_CACHE_LEN - 1u].item = *a;
+    s_cache[FM_NET_CACHE_LEN - 1u].used = 1u;
+    s_stat.dropped++;
+    LOG_W("net cache full, drop oldest (total drop=%lu)",
+          (unsigned long)s_stat.dropped);
+}
+
+static void cache_flush(void)
+{
+    uint16_t i;
+
+    for (i = 0; i < FM_NET_CACHE_LEN; i++) {
+        if (!s_cache[i].used) {
+            continue;
+        }
+        if (net_send_alarm(&s_cache[i].item) == APP_OK) {
+            s_cache[i].used = 0u;
+            if (s_cache_n) {
+                s_cache_n--;
+            }
+        } else {
+            break;                      /* 还是发不出去，等下一拍 */
+        }
+    }
+    s_stat.cached = s_cache_n;
+}
+
+/* ------------------------------------------------------------ 初始化 */
+int net_init(void)
+{
+    memset(&s_stat, 0, sizeof(s_stat));
+    memset(s_cache, 0, sizeof(s_cache));
+    s_cache_n = 0u;
+    s_seq = 0u;
+    s_last_hb = 0u;
+    s_last_spec = 0u;
+    s_spec_pending = 1u;
+    s_cmd_cb = NULL;
+    if (s_txt_q == NULL) {
+        s_txt_q = os_queue_create(sizeof(net_txt_t), NET_TXT_Q);
+    }
+    (void)esp_init();
+    return APP_OK;
+}
+
+void net_set_cmd_cb(net_cmd_cb_t cb)
+{
+    s_cmd_cb = cb;
+}
+
+int net_is_up(void)
+{
+    return esp_is_online();
+}
+
+const char *net_state_str(void)
+{
+    return esp_state_str();
+}
+
+void net_stat(net_stat_t *out)
+{
+    if (out) {
+        *out = s_stat;
+    }
+}
+
+/* ------------------------------------------------------------ 上报接口 */
+int net_send_alarm(const alarm_t *a)
+{
+    char buf[PROTO_MAX_LEN];
+    uint16_t n;
+
+    if (a == NULL) {
+        return APP_ERR_PARAM;
+    }
+    if (!esp_is_online()) {
+        cache_put(a);
+        return APP_ERR_IO;
+    }
+    n = proto_pack_alarm(buf, sizeof(buf), a, s_seq++);
+    return send_frame(buf, n);
+}
+
+int net_send_spec(const spectrum_t *s)
+{
+    if (s == NULL) {
+        return APP_ERR_PARAM;
+    }
+    if (!esp_is_online()) {
+        s_spec_pending = 1u;
+        return APP_ERR_IO;
+    }
+    return send_spec_now(s);
+}
+
+void net_request_spec(void)
+{
+    s_spec_pending = 1u;
+}
+
+int net_sync_time(void)
+{
+    /* ESP8266 的 SNTP：先开，再查。
+     * 这里只做"发指令 + 由 mid_net_at 在收到回包时解析"的简化实现：
+     * 目前版式里 CIPSNTPTIME? 返回 "+CIPSNTPTIME:Mon Dec  8 10:00:00 2025"，
+     * 需要完整日历换算，交由上位机下发真实时间更简单可靠（见 README）。 */
+    return APP_ERR_UNSUP;
+}
+
+/* 解析下行：DATA 或 CMD 帧 */
+static void handle_rx(const uint8_t *p, uint16_t n)
+{
+    char line[PROTO_MAX_LEN];
+    cmd_t cmd;
+
+    if (n >= sizeof(line)) {
+        n = (uint16_t)(sizeof(line) - 1u);
+    }
+    memcpy(line, p, n);
+    line[n] = '\0';
+
+    if (proto_parse(line, &cmd)) {
+        s_stat.rx_cmd++;
+        LOG_I("cmd %u arg8=%u arg16=%u", cmd.cmd, cmd.arg8, cmd.arg16);
+        if (s_cmd_cb) {
+            s_cmd_cb(&cmd);
+        }
+    }
+}
+
+int net_send_text(const char *line)
+{
+    net_txt_t item;
+
+    if (line == NULL) {
+        return APP_ERR_PARAM;
+    }
+    if (s_txt_q == NULL) {
+        return APP_ERR;
+    }
+    (void)fmt_strcpy(item.s, sizeof(item.s), line);
+    if (os_queue_put(s_txt_q, &item, 0u) != 0) {
+        s_stat.dropped++;
+        return APP_ERR_BUSY;
+    }
+    return APP_OK;
+}
+
+/* 把排队的文本行按 TXT 帧发出去（在 net_poll 里调用） */
+static void flush_text(void)
+{
+    net_txt_t item;
+    char      buf[PROTO_MAX_LEN];
+    uint16_t  n;
+
+    while (os_queue_get(s_txt_q, &item, 0u) == 0) {
+        n = proto_pack_text(buf, sizeof(buf), item.s, s_seq++);
+        if (send_frame(buf, n) != APP_OK) {
+            break;                      /* 发不出去就留着，下一拍再来 */
+        }
+    }
+}
+
+/* ------------------------------------------------------------ 节拍 */
+void net_poll(void)
+{
+    uint8_t  rx[160];
+    uint16_t n;
+    uint32_t now = os_millis();
+    extern spectrum_t *app_peek_spectrum(void);
+
+    esp_poll();
+
+    while ((n = esp_recv(rx, sizeof(rx))) > 0u) {
+        LOG_D("rx %u bytes", n);
+        handle_rx(rx, n);
+    }
+
+    if (!esp_is_online()) {
+        return;
+    }
+
+    /* 先把排队的文本回显发掉（STATUS / CAND 的回复） */
+    flush_text();
+
+    /* 重连后第一件事：把攒着的告警补传掉 */
+    cache_flush();
+
+    if (s_last_hb == 0u || (now - s_last_hb) >= FM_NET_HB_MS) {
+        s_last_hb = now;
+        (void)send_hb();
+        s_stat.last_hb_ms = now;
+    }
+
+    if (s_spec_pending ||
+        s_last_spec == 0u || (now - s_last_spec) >= FM_NET_SPEC_MS) {
+        spectrum_t *s = app_peek_spectrum();
+        if (s != NULL) {
+            s_last_spec = now;
+            if (send_spec_now(s) == APP_OK) {
+                s_spec_pending = 0u;
+                s_stat.last_spec_ms = now;
+            }
+        }
+    }
+}
+
+#endif /* FM_ENABLE_NET */
