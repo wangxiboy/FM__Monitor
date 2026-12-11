@@ -23,6 +23,21 @@
 > 结论：**主链路（扫描 → 判定 → 上报）已经完整**，插上板子就能跑。
 > 音频取证与 SD 卡是可选加分项，接口留好了，接上不会影响主体。
 
+
+
+# 代码清单
+
+| 层       | 文件                                                         | 作用                                                         |
+| -------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| **HOST** | `server.py` / `ui.py` / `proto.py`                           | TCP 服务端、瀑布图界面、帧编解码                             |
+| **APP**  | `main.c` `app_tasks.c` `app_console.c` `app_report.c` `log.c` `fmt.c` `stm32f10x_it.c` + `oled_font.c` | 六任务、命令分发、串口命令行、文本报告、日志、snprintf、异常转储 |
+| **MID**  | `mid_scan` `mid_judge` `mid_alarm` `mid_station_db` `mid_log_ring` `mid_wl_build` `mid_time` `mid_proto` `mid_net_at`（9 个模块 18 文件） | 扫描/判定/告警/白名单/日志/建库/时间/协议/网络节拍，**纯 C 不碰硬件** |
+| **BSP**  | `bsp_tea5767` `bsp_esp8266` `bsp_oled` `bsp_flash` `bsp_key` `bsp_audio` `bsp_sdcard`（7 个 14 文件） | 各芯片驱动，只调 `hw_port_*`                                 |
+| **PORT** | `hw_port_stm32f1.c` `os_port_freertos.c` `syscalls.c`        | 唯一碰寄存器、唯一 include FreeRTOS                          |
+| **工程** | `Makefile` `build.ps1` `STM32F103C8Tx_FLASH.ld` `MDK-ARM/*` `Docs/check_layers.py` | 双构建链 + 分层检查器                                        |
+
+
+
 ---
 
 ## 1. 五分钟编译 + 烧录
@@ -95,6 +110,17 @@ cd FM_Monitor
 | 指示灯 | PC13（心跳）/ PB5（告警） | PC13 低电平点亮 |
 | 调试串口 | PA9 / PA10 | USART1，115200 8N1，接 USB-TTL |
 
+
+
+TEA5767  SCL/SDA → PB6/PB7      OLED  SCL/SDA → PB8/PB9
+ESP-01S  TX → PA3  RX → PA2     CH_PD → PB13 + 10k 上拉
+         RST → PB12 + 10k 上拉  GPIO0 → 10k 上拉（高=运行）
+SD       SCK/MISO/MOSI/CS → PA5/PA6/PA7/PA4
+调试口   TTL-TX → PA10   TTL-RX → PA9（必须共地）
+按键     PB0/PB1 → GND        灯  PC13 / PB5 → 330Ω
+
+
+
 ### 三个必须注意的硬件点
 
 1. **ESP-01S 必须单独供电。** 8 针模块峰值 300mA，最小系统板上的 AMS1117 带不动，会周期性重启
@@ -165,59 +191,7 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 
 ---
 
-## 5. 怎么改代码而不会把整个工程改坏
-
-这是给组员最重要的一节。**下面每条都是"改错了会编译不过或者跑飞"的地方**，照着做就不会出事。
-
-### 5.1 加一个功能模块（5 步）
-
-以"加一个温湿度传感器"为例：
-
-1. **新建文件** `BSP/bsp_sht20.c` / `.h`，头文件里只放函数声明和 `#include <stdint.h>`，
-   `.c` 里第一行写 `#include "bsp_sht20.h"`，然后 `#include "hw_port.h"`（**只能包含 hw_port，不能包含 stm32f10x.h**）
-2. **在 `app_config.h` 加一个开关**：`#define FM_ENABLE_SHT20 0`
-3. `.c` 里用 `#if FM_ENABLE_SHT20 ... #else 空实现 ... #endif` 包住整个实现，
-   空实现要提供**同样的函数名**（返回 `APP_ERR_UNSUP` 即可）
-4. **加进构建**：GCC 用 `Makefile` 的通配符自动收（`BSP/*.c` 已经覆盖），Keil 里手动 Add 一次
-5. 在 `app_tasks.c` 里调用它 —— **不要**在 `mid_*` 里调，MID 不认识 BSP
-
-这样即使把开关关掉、或者模块没焊，工程照样编得过、烧得进。
-
-### 5.2 改了别人的模块怎么办
-
-| 情况 | 正确做法 | 错误做法 |
-|---|---|---|
-| 想改别人的头文件函数签名 | 先说一声，改完当天同步所有调用方 | 只改 `.c` 不改 `.h` |
-| 想加一个 `app_config.h` 里的宏 | 提给组长，他改完通知全员 | 自己加，然后 commit |
-| 想改 `common.h` 的结构体 | 全员评审后再改，因为会影响 Flash 里的旧数据布局 | 直接加字段 |
-| 想让 MID 层调一个新外设 | 先在 BSP 里加一个函数，再到 MID 里调 | 在 MID 里直接写寄存器 |
-
-### 5.3 结构性约定（这些是"地基"，动之前先想）
-
-- **频率单位**：全工程用 `0.1MHz` 整数，981 就是 98.1MHz。只有 `tea5767_f10_to_pll()` 里换成 kHz。
-  看到 `uint16_t f10` 就不要再猜单位。
-- **场强**：`0~15` 的相对等级，**不是 dBm**。报告里写"级"不要写"dB"。
-- **一个频点一个下标**：`idx = freq - 875`，任何越界访问都会踩到别的台的数据。
-- **Flash 数据区**：`0x0800E000~0x0800FFFF`，链接脚本已锁死。任何写操作必须走 `bsp_flash_*`（它做越界检查）。
-- **不允许 `malloc`**：全部静态分配。FreeRTOS 的 `heap_4` 只给任务栈和队列用。
-- **中断里不做 I/O**：DMA 回调里只拷贝，解析/printf 放任务里。
-
-### 5.4 改完必须自检的三件事
-
-```bash
-# 1. 编得过
-.\build.ps1
-
-# 2. 内存没爆（Flash < 56KB，RAM < 20KB）
-.\build.ps1 | findstr "FLASH RAM"
-
-# 3. 上板后 24 小时内不许出现：
-#    [FAULT] / stack overflow / malloc failed / WDG 复位
-```
-
----
-
-## 6. 串口命令行（联调期最省时间的工具）
+## 5. 串口命令行（联调期最省时间的工具）
 
 115200 8N1，直接敲命令回车，不分大小写。
 
@@ -252,7 +226,7 @@ WSAVE         → 断电重启，再 STATUS 确认白名单还在（这是掉电
 NET ...       → 配网，看 NETSTAT 里 state 变 ONLINE
 ```
 
-### 6.1 两种工作模式：建库期 / 监测期（这是本题最要紧的一次操作）
+### 5.1 两种工作模式：建库期 / 监测期（这是本题最要紧的一次操作）
 
 程序只有两种状态，**靠名字就能在串口上认出来**：
 
@@ -341,7 +315,7 @@ BUILD         顺便把建库统计也清零
 > ⚠️ 别跳过建库直接 `WL ADD` 三条就开始表演。老师第一个问题就会是
 > "你这三个频点怎么来的、场强上下限凭什么定这个数"——`CAND` 表就是答案。
 
-### 6.2 上位机界面：建库按钮在哪
+### 5.2 上位机界面：建库按钮在哪
 
 界面就是 `HOST/pc_monitor/ui.py`，启动：
 
@@ -393,7 +367,7 @@ python ui.py --fake           # 没有硬件的自测模式（自己造帧）
 6. 断电重启，串口确认 `MONITOR mode`
 7. 屏蔽盒里开 98.7 MHz 发射器 → 界面上应弹出红色告警行
 
-### 6.3 配网与断线自愈
+### 5.3 配网与断线自愈
 
 **配网参数会存进 Flash**：`NET <ssid> <pass> <ip> <port>` 执行后除了改 RAM，还会把参数写进
 白名单页尾部的保留区（76 字节，白拿 A/B 双页 + CRC 的掉电保护）。上电时优先用存的，
@@ -463,78 +437,3 @@ CRC 用 `HOST/pc_monitor/proto.py` 里的实现，固件里是 `bsp_crc16()`，�
 
 ---
 
-## 8. 里程碑自检（对应任务书第 13–16 周）
-
-| 里程碑 | 怎么验证 | 通过标准 |
-|---|---|---|
-| M1 打通 | 上电看串口 | 打印 banner + self test 四行 OK |
-| M2 看见频谱 | `SCAN` 然后 `DUMP` | 10s 内出 206 行，强台明显高出底噪 |
-| M3 判得出来 | 屏蔽盒内开一个 98.7MHz 车载 MP3 发射器 | 30s 内串口出现 `ALARM 98.7`，`reason` 里能看到命中哪几条 |
-| M4 报得出去 | `NET ...` 后跑 `server.py` | PC 上出现瀑布图；拔网线 1min 后自动重连并补传 |
-| M5 拿得出证据 | 打开 `FM_ENABLE_AUDIO/SD` | 告警后能播放 WAV |
-| M6 站得住 | 连续跑 24h | 无 FAULT、无栈溢出、`STATUS` 里堆内存不持续下降 |
-
----
-
-## 9. 已知限制与下一步
-
-| 项 | 现状 | 接上要做的事 |
-|---|---|---|
-| SD 卡 / FatFs | 未内置 | 把 FatFs R0.14 放进 `ThirdParty/FatFs`，实现 `diskio` 五个函数（`bsp_spi_sd.c` 已有扇区读写），`FM_ENABLE_SD=1` |
-| 音频取证 | 采集已实现，落盘未接 | `FM_ENABLE_AUDIO=1` 后把 `task_audio()` 里接上 WAV 头与写卡 |
-| 对时 | 已改为**上位机下发** `$CMD,TIME,<unix>`，`server.py` 在节点接入时自动发一次；比在固件里解析 SNTP 字符串简单可靠 | 若节点要脱离 PC 独立运行，再补 `AT+CIPSNTPTIME?` 解析 |
-| 多点协同 | `devid` 字段已留 | 每个节点烧不同 `devid`，上位机按 `devid` 聚合做热力图 |
-| IF 频偏判据 | 代码路径已写（mid_judge.c），阈值未标定，FM_USE_IF_FINGERPRINT 默认 0 | 用现场实测数据标定 FM_IF_OFFSET_MAX，然后置 1；标定方法见下 |
-| 温度漂移 | 未做 | TEA5767 的读数受温度影响，长时间运行可用白名单最小值自动回标 |
-
----
-
-## 10. 第三方库来源与许可
-
-| 库 | 版本 | 来源 | 许可 |
-|---|---|---|---|
-| CMSIS Core + STM32F10x 设备头 | V3.6.0 | ST `STM32F10x_StdPeriph_Lib` | ST 免费使用许可（见 `ThirdParty/CMSIS/LICENSE.txt`） |
-| STM32F10x StdPeriph Driver | V3.6.0 | 同上 | 同上 |
-| FreeRTOS Kernel | V10.5.1 | FreeRTOS-Kernel 官方仓库 | MIT（见 `ThirdParty/FreeRTOS/LICENSE.md`） |
-
-GCC 端口（`portable/ARM_CM3`）同时适用于 armclang（Keil AC6），
-官方说明见 `portable/ARMClang/Use-the-GCC-ports.txt`。
-
----
-
-## 11. 排错对照表
-
-| 现象 | 最可能的原因 | 处理 |
-|---|---|---|
-| 串口全无输出 | 波特率不对 / TX-RX 接反 / 没共地 | 先量 PA9 有没有波形，再确认 115200 |
-| 反复重启 | 看门狗 2s 超时被触发（某任务卡住） | 看最后一次日志停在哪，检查该任务是否在死等 |
-| `ESP silent` 循环 | 供电不足 / CH_PD 没拉高 / TX-RX 接反 | 独立 3.3V，量 CH_PD 是否 3.3V |
-| `WL ADD` 后重启白名单没了 | 忘了 `WSAVE` | 先 `WSAVE` 再断电；或看 `DBG` 的双页状态 |
-| 满屏误报 | 门限太低 / 没建白名单 | `THR 7`，先建白名单再开判定 |
-| OLED 花屏 | 软件 I²C 太快 | 把 `swi2c_delay()` 的 3us 改成 5us |
-| 编译报 `stm32f10x_conf.h` 找不到 | 头文件路径没加 `ThirdParty\StdPeriph\inc` | 见第 1 节 |
-| Keil 链接报 `SysTick_Handler` 重复 | 在 `stm32f10x_it.c` 里自己定义了它 | 这三个中断由 FreeRTOS 提供，删掉自己的 |
-
----
-
-## 12. 目录速查
-
-```
-FM_Monitor/
-├─ Core/{Inc,Src}       应用层与配置
-├─ Port/                硬件抽象 + OS 抽象（换芯片/换 RTOS 只动这里）
-├─ BSP/                 外设驱动
-├─ MID/                 业务逻辑（可在 PC 上单测）
-├─ HOST/pc_monitor/     上位机（Python）
-├─ ThirdParty/          CMSIS / StdPeriph / FreeRTOS
-├─ MDK-ARM/             Keil 工程与分散加载文件
-├─ Docs/                字库生成脚本、预览图
-├─ Build/               编译产物（不进 git）
-├─ Makefile             GCC 构建
-├─ build.ps1            Windows 一键编译
-├─ STM32F103C8Tx_FLASH.ld
-└─ README.md            本文件
-```
-
-**新同学上手建议顺序**：先跑通编译 → 打开串口看 banner → `SCAN` + `DUMP` 看频谱 →
-读 `mid_scan.c`（160 行，最短）→ 再读 `mid_judge.c`（本题核心）。
