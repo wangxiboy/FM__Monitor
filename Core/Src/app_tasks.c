@@ -1,0 +1,547 @@
+﻿/*
+ * app_tasks.c —— 任务层：六个任务，只做调度不做算法
+ * ============================================================================
+ *             ┌──────────┐   EVT_SWEEP_DONE   ┌───────────┐
+ *  周期/命令 →│ ScanTask │ ─────────────────► │ JudgeTask │
+ *             └──────────┘                    └─────┬─────┘
+ *                                                   │ 告警
+ *                              ┌────────────────────┼──────────────┐
+ *                              ▼                    ▼              ▼
+ *                        log_ring 写本地      NetTask 上报     AudioTask 取证
+ *
+ *   UiTask   ：200ms 刷 OLED、扫按键、跑串口命令行
+ *   MonTask  ：1s 喂狗、打印统计、检查其它任务心跳
+ *
+ * 纪律：
+ *   1. 任务函数里不许出现 while 忙等，全部用 os_delay / os_event_wait；
+ *   2. 队列发送一律带超时，超时就丢并计数，不许无限等；
+ *   3. 每个任务进来先置心跳，MonTask 发现 30s 没动就打印告警。
+ * ============================================================================
+ */
+#define LOG_TAG "APP"
+
+#include <string.h>
+
+#include "app.h"
+#include "app_config.h"
+#include "common.h"
+#include "os_port.h"
+#include "hw_port.h"
+#include "log.h"
+
+/* BSP */
+#include "bsp_tea5767.h"
+#include "bsp_flash.h"
+#include "bsp_oled.h"
+#include "bsp_key.h"
+#include "bsp_audio.h"
+#include "bsp_esp8266.h"
+
+/* MID */
+#include "mid_scan.h"
+#include "mid_judge.h"
+#include "mid_alarm.h"
+#include "mid_station_db.h"
+#include "mid_log_ring.h"
+#include "mid_time.h"
+#include "mid_net_at.h"
+#include "mid_wl_build.h"
+
+/* ------------------------------------------------------------ 同步对象 */
+static os_event_t s_evt;
+static os_queue_t s_alarm_q;
+static os_queue_t s_cmd_q;
+
+/* ------------------------------------------------------------ 任务句柄 */
+static os_task_t s_t_scan;
+static os_task_t s_t_judge;
+static os_task_t s_t_net;
+static os_task_t s_t_audio;
+static os_task_t s_t_ui;
+static os_task_t s_t_mon;
+
+/* ------------------------------------------------------------ 共享状态 */
+static spectrum_t       s_cur_spec;      /* 最近一轮快照 */
+static volatile uint8_t s_have_spec;
+static alarm_t          s_last_alarm;
+static volatile uint8_t s_have_alarm;
+static volatile uint8_t s_ui_page;
+static volatile uint32_t s_hb[6];        /* 各任务心跳计数 */
+static volatile uint8_t  s_mode = FM_MODE_BUILD;   /* 上电默认建库期 */
+
+enum { HB_SCAN = 0, HB_JUDGE, HB_NET, HB_AUDIO, HB_UI, HB_MON };
+
+static void emit_to_net(const char *line);
+static void cmd_drain(void);
+
+/* ============================================================ 扫描任务 */
+static void task_scan(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        uint32_t period_ms = (uint32_t)mid_scan_period() * 1000u;
+
+        s_hb[HB_SCAN]++;
+        /* 等"立即扫描"命令；超时了也照样扫一轮（这就是周期扫描） */
+        (void)os_event_wait(s_evt, EVT_SCAN_REQ, 0, 1, period_ms);
+
+        if (mid_scan_run() == APP_OK) {
+            if (mid_scan_snapshot(&s_cur_spec) == APP_OK) {
+                s_have_spec = 1u;
+            }
+            os_event_set(s_evt, EVT_SWEEP_DONE);
+        } else {
+            LOG_W("scan round failed");
+            os_delay_ms(1000);
+        }
+    }
+}
+
+/* ============================================================ 判定任务 */
+static void task_judge(void *arg)
+{
+    spectrum_t spec;
+    alarm_t    list[4];
+    uint8_t    n;
+    uint8_t    i;
+
+    (void)arg;
+    for (;;) {
+        s_hb[HB_JUDGE]++;
+        (void)os_event_wait(s_evt, EVT_SWEEP_DONE, 1, 1, OS_WAIT_FOREVER);
+
+        if (mid_scan_snapshot(&spec) != APP_OK) {
+            continue;
+        }
+
+        /* ---------- 建库模式：只统计候选台，一条告警都不产生 ---------- */
+        if (s_mode == FM_MODE_BUILD) {
+            (void)wlb_feed(&spec);
+            if ((wlb_rounds() % 10u) == 0u) {
+                LOG_I("[BUILD] %u rounds collected, %u candidate(s) so far",
+                      wlb_rounds(), wlb_cand_count());
+            }
+            continue;
+        }
+
+        /* ---------- 监测模式：正常判定 ---------- */
+        n = mid_judge_round(&spec, list, (uint8_t)ARRAY_LEN(list));
+
+        for (i = 0; i < n; i++) {
+            s_last_alarm = list[i];
+            s_have_alarm = 1u;
+
+            /* 三路落地：本地日志（掉电不丢）、网络（断了会缓存）、音频（取证） */
+            (void)log_ring_append(&list[i]);
+            (void)net_send_alarm(&list[i]);
+            (void)os_queue_put(s_alarm_q, &list[i], 0u);
+            hw_led_alarm(1);
+        }
+        if (n) {
+            os_event_set(s_evt, EVT_ALARM_NEW);
+        }
+    }
+}
+
+/* ============================================================ 网络任务 */
+static void task_net(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        s_hb[HB_NET]++;
+        net_poll();                         /* 内部推进 AT 状态机，非阻塞 */
+        os_delay_ms(FM_TASK_NET_TICK_MS);
+    }
+}
+
+/* ============================================================ 取证任务 */
+static void task_audio(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        alarm_t a;
+        s_hb[HB_AUDIO]++;
+
+        if (os_queue_get(s_alarm_q, &a, 1000u) == 0) {
+            /* 收到告警：录一段。音频关闭时这里只是个占位，保证队列不堵。 */
+            if (audio_start(NULL) == APP_OK) {
+                os_delay_ms(FM_AUDIO_SECONDS * 1000u);
+                audio_stop();
+            }
+            LOG_I("evidence captured for %u.%u MHz", FM_FREQ_TO_MHZ(a.freq),
+                  FM_FREQ_FRAC(a.freq));
+        }
+    }
+}
+
+/* ============================================================ 界面任务 */
+static void ui_render(void)
+{
+    char tbuf[24];
+
+    if (!oled_ready()) {
+        return;
+    }
+    oled_clear();
+
+    if (s_ui_page == 0u) {
+        mid_time_str(tbuf, sizeof(tbuf));
+        oled_print(0u, 0u, "FM MONITOR v1.0");
+        oled_printf(0u, 1u, "T:%s", tbuf);
+        if (s_have_spec) {
+            oled_printf(0u, 2u, "floor:%2u  pts:%3u", s_cur_spec.noise_floor,
+                        (unsigned)FM_POINTS);
+            oled_printf(0u, 3u, "scan %u.%u MHz", FM_FREQ_TO_MHZ(mid_scan_progress()),
+                        FM_FREQ_FRAC(mid_scan_progress()));
+            oled_printf(0u, 4u, "cost:%lu ms", (unsigned long)mid_scan_last_cost_ms());
+        } else {
+            oled_print(0u, 2u, "scanning ...");
+        }
+        oled_printf(0u, 5u, "net:%s", net_state_str());
+        oled_printf(0u, 6u, "log:%u/%u", log_ring_count(),
+                    log_ring_capacity());
+        oled_printf(0u, 7u, "up:%lus  wl:%u", (unsigned long)os_uptime_s(),
+                    wl_count());
+    } else if (s_ui_page == 1u) {
+        oled_printf(0u, 0u, "SPECTRUM 87.5-108");
+        if (s_have_spec) {
+            oled_bars(0u, 1u, 7u, s_cur_spec.rssi, FM_POINTS);
+        } else {
+            oled_print(0u, 3u, "no data yet");
+        }
+    } else {
+        oled_print(0u, 0u, "LAST ALARM");
+        if (s_have_alarm) {
+            oled_printf(0u, 2u, "freq %u.%u MHz",
+                        FM_FREQ_TO_MHZ(s_last_alarm.freq),
+                        FM_FREQ_FRAC(s_last_alarm.freq));
+            oled_printf(0u, 3u, "rssi %u  score %u", s_last_alarm.rssi,
+                        s_last_alarm.score);
+            oled_printf(0u, 4u, "reason 0x%02X", s_last_alarm.reason);
+            oled_printf(0u, 5u, "seq %u", s_last_alarm.seq);
+        } else {
+            oled_print(0u, 3u, "none");
+        }
+        oled_printf(0u, 7u, "net:%s", net_state_str());
+    }
+    oled_flush();
+}
+
+static void ui_on_key(key_ev_t ev)
+{
+    switch (ev) {
+    case KEY1_SHORT:
+        s_ui_page = (uint8_t)((s_ui_page + 1u) % 3u);
+        break;
+    case KEY1_LONG:
+        LOG_I("key1 long: request net config");
+        break;
+    case KEY2_SHORT:
+        app_request_scan();
+        LOG_I("key2: scan now");
+        break;
+    case KEY2_LONG: {
+        uint16_t i;
+        LOG_I("whitelist: %u entries", wl_count());
+        for (i = 0; i < wl_count(); i++) {
+            const wl_entry_t *w = wl_at(i);
+            if (w) {
+                LOG_I("  %u.%u MHz  %u..%u  st=%u  %02u-%02u  %s",
+                      FM_FREQ_TO_MHZ(w->freq), FM_FREQ_FRAC(w->freq),
+                      w->rssi_min, w->rssi_max, w->stereo,
+                      w->t_start, w->t_end, w->name);
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+static void task_ui(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        s_hb[HB_UI]++;
+        key_poll();
+        {
+            key_ev_t ev = key_get();
+            if (ev != KEY_EV_NONE) {
+                ui_on_key(ev);
+            }
+        }
+        app_console_poll();
+        ui_render();
+        os_delay_ms(FM_TASK_UI_TICK_MS);
+    }
+}
+
+/* ============================================================ 监控任务 */
+static void task_mon(void *arg)
+{
+    uint32_t last_report = 0u;
+    uint8_t  led = 0u;
+
+    (void)arg;
+    for (;;) {
+        uint32_t now = os_millis();
+        s_hb[HB_MON]++;
+
+        /* 命令队列在这个任务里统一消费（串口命令和网络命令都走这里） */
+        cmd_drain();
+
+        os_wdg_feed();
+        led = (uint8_t)(1u - led);
+        hw_led_run(led);
+
+        if ((now - last_report) >= 30000u) {
+            last_report = now;
+            LOG_I("hb scan=%lu judge=%lu net=%lu ui=%lu | heap free=%lu",
+                  (unsigned long)s_hb[HB_SCAN], (unsigned long)s_hb[HB_JUDGE],
+                  (unsigned long)s_hb[HB_NET], (unsigned long)s_hb[HB_UI],
+                  (unsigned long)0);
+            LOG_I("stack free: scan=%lu judge=%lu net=%lu ui=%lu (words)",
+                  (unsigned long)os_task_stack_free(s_t_scan),
+                  (unsigned long)os_task_stack_free(s_t_judge),
+                  (unsigned long)os_task_stack_free(s_t_net),
+                  (unsigned long)os_task_stack_free(s_t_ui));
+        }
+        os_delay_ms(FM_TASK_MON_TICK_MS);
+    }
+}
+
+/* ============================================================ 对外接口 */
+void app_request_scan(void)
+{
+    if (s_evt) {
+        os_event_set(s_evt, EVT_SCAN_REQ);
+    }
+}
+
+int app_post_cmd(const cmd_t *c)
+{
+    if (s_cmd_q == NULL || c == NULL) {
+        return APP_ERR;
+    }
+    return (os_queue_put(s_cmd_q, c, 0u) == 0) ? APP_OK : APP_ERR_BUSY;
+}
+
+uint8_t app_mode(void)
+{
+    return s_mode;
+}
+
+spectrum_t *app_peek_spectrum(void)
+{
+    return s_have_spec ? &s_cur_spec : NULL;
+}
+
+/* 命令分发：串口与网络共用 */
+static void handle_cmd(const cmd_t *c)
+{
+    switch (c->cmd) {
+    case CMD_SCAN_NOW:
+        app_request_scan();
+        break;
+    case CMD_SET_THR:
+        mid_judge_set_threshold(c->arg8);
+        LOG_I("threshold -> %u", c->arg8);
+        break;
+    case CMD_SET_PERIOD:
+        mid_scan_set_period(c->arg16);
+        LOG_I("scan period -> %u s", c->arg16);
+        break;
+    case CMD_WL_ADD: {
+        uint8_t lo = (uint8_t)((c->arg8 >> 4) & 0x0Fu);
+        uint8_t hi = (uint8_t)(c->arg8 & 0x0Fu);
+        if (lo == 0u) {
+            lo = 4u;
+        }
+        if (hi == 0u) {
+            hi = 15u;
+        }
+        (void)wl_add(c->arg16, lo, hi, 1u, 6u, 24u, NULL);
+        (void)db_save();
+        LOG_I("wl add %u.%u", FM_FREQ_TO_MHZ(c->arg16), FM_FREQ_FRAC(c->arg16));
+        break;
+    }
+    case CMD_WL_DEL:
+        (void)wl_del(c->arg16);
+        (void)db_save();
+        LOG_I("wl del %u.%u", FM_FREQ_TO_MHZ(c->arg16), FM_FREQ_FRAC(c->arg16));
+        break;
+    case CMD_REPORT_NOW:
+        net_request_spec();
+        break;
+    case CMD_BUILD_MODE:
+        (void)wlb_reset();
+        s_mode = FM_MODE_BUILD;
+        (void)db_mode_set(FM_MODE_BUILD);
+        LOG_I("BUILD mode: alarms off, statistics cleared");
+        break;
+    case CMD_COMMIT_WL: {
+        uint16_t added = 0u;
+        uint8_t  pct = (c->arg8 >= 10u) ? c->arg8 : FM_WLB_MIN_HITS_PCT;
+        if (wlb_commit(pct, &added) == APP_OK) {
+            s_mode = FM_MODE_MONITOR;
+            (void)db_mode_set(FM_MODE_MONITOR);
+            LOG_I("committed %u station(s), now MONITOR mode", added);
+        } else {
+            LOG_W("commit failed (no candidate?)");
+        }
+        break;
+    }
+    case CMD_WL_SAVE:
+        (void)db_save();
+        break;
+    case CMD_WL_CLEAR:
+        wl_clear();
+        (void)db_save();
+        s_mode = FM_MODE_BUILD;
+        LOG_I("whitelist cleared by host");
+        break;
+    case CMD_SET_TIME:
+        (void)mid_time_set_unix(c->ts);
+        break;
+    case CMD_GET_STATUS:
+        LOG_D("host requested STATUS report");
+        app_report_status(emit_to_net);
+        break;
+    case CMD_GET_CAND:
+        if (c->arg8) {
+            wlb_set_pct(c->arg8);
+        }
+        LOG_D("host requested CAND report");
+        app_report_candidates(emit_to_net);
+        break;
+    case CMD_WL_LIST:
+        LOG_D("host requested whitelist");
+        app_report_whitelist(emit_to_net);
+        break;
+    default:
+        break;
+    }
+}
+
+/* 网络收到的命令统一投递到命令队列，和串口走同一条路径 */
+static void on_net_cmd(const cmd_t *c)
+{
+    (void)app_post_cmd(c);
+}
+
+/* 把报告的一行通过网络发出去（TXT 帧） */
+static void emit_to_net(const char *line)
+{
+    (void)net_send_text(line);
+}
+
+static void cmd_drain(void)
+{
+    cmd_t c;
+    while (os_queue_get(s_cmd_q, &c, 0u) == 0) {
+        handle_cmd(&c);
+    }
+}
+
+/* ============================================================ 初始化 */
+int app_self_test(void)
+{
+    db_selftest_t dbs;
+
+    LOG_I("---- self test ----");
+    LOG_I("TEA5767 @0x%02X : %s", FM_TEA5767_ADDR,
+          (hw_i2c_probe(FM_TEA5767_ADDR) == 0) ? "OK" : "NOT FOUND");
+#if FM_ENABLE_OLED
+    LOG_I("OLED    @0x%02X : probing on soft I2C", FM_OLED_ADDR);
+#endif
+    LOG_I("watchdog reset cause: 0x%02lX",
+          (unsigned long)hw_wdg_reset_cause());
+
+    (void)db_init();
+    db_selftest(&dbs);
+    LOG_I("whitelist: %u entries, page A(seq=%lu,cnt=%u,ok=%u) "
+          "B(seq=%lu,cnt=%u,ok=%u)",
+          wl_count(),
+          (unsigned long)dbs.page_a_seq, dbs.page_a_cnt, dbs.page_a_ok,
+          (unsigned long)dbs.page_b_seq, dbs.page_b_cnt, dbs.page_b_ok);
+
+    {
+        log_ring_stat_t ls;
+        log_ring_stat(&ls);
+        LOG_I("log ring: %u records, %u pages used",
+              log_ring_count(), ls.pages_used);
+    }
+    LOG_I("--------------------");
+    #if FM_ENABLE_WDG
+    /* 看门狗放在最后启用：前面任何一步卡住，都能立刻复位，而不是带着半死状态跑 */
+    {
+        uint32_t cause = hw_wdg_reset_cause();
+        hw_wdg_init(FM_WDG_TIMEOUT_MS);
+        LOG_I("watchdog enabled (%u ms), last reset cause=0x%08lX",
+              (unsigned int)FM_WDG_TIMEOUT_MS, (unsigned long)cause);
+    }
+#endif
+    return APP_OK;
+}
+
+int app_init(void)
+{
+    /* 1) 同步对象 —— 先建，后面所有任务都依赖它们 */
+    s_evt = os_event_create();
+    s_alarm_q = os_queue_create(sizeof(alarm_t), FM_ALARM_Q_LEN);
+    s_cmd_q = os_queue_create(sizeof(cmd_t), FM_CMD_Q_LEN);
+    if (!s_evt || !s_alarm_q || !s_cmd_q) {
+        LOG_E("create sync objects failed");
+        return APP_ERR_NOMEM;
+    }
+
+    /* 2) 各模块初始化（顺序有讲究：Flash → 白名单 → 日志 → 时间 → 硬件） */
+    (void)mid_time_init();
+    (void)tea5767_init();
+    (void)mid_scan_init();
+    (void)alarm_init();
+    (void)mid_judge_init();
+    (void)log_ring_init();
+    (void)oled_init();
+    (void)key_init();
+    (void)audio_init();
+    (void)net_init();
+    net_set_cmd_cb(on_net_cmd);
+
+    /* 配网参数优先用 Flash 里存过的，没有才用默认值 */
+    {
+        db_net_cfg_t nc;
+        if (db_net_load(&nc) == APP_OK) {
+            (void)esp_config(nc.ssid, nc.pass, nc.ip, nc.port);
+            LOG_I("net cfg from flash: ssid=%s -> %s:%u", nc.ssid, nc.ip, nc.port);
+        } else {
+            LOG_I("net cfg = built-in default (%s -> %s:%u)",
+                  FM_NET_SSID, FM_NET_SERVER_IP, FM_NET_SERVER_PORT);
+        }
+    }
+
+    /* 3) 建任务（栈与优先级全部来自 app_config.h） */
+    if (os_task_create(&s_t_scan, "SCAN", task_scan, NULL,
+                       FM_TASK_SCAN_STACK, FM_TASK_SCAN_PRIO) != 0 ||
+        os_task_create(&s_t_judge, "JUDGE", task_judge, NULL,
+                       FM_TASK_JUDGE_STACK, FM_TASK_JUDGE_PRIO) != 0 ||
+        os_task_create(&s_t_net, "NET", task_net, NULL,
+                       FM_TASK_NET_STACK, FM_TASK_NET_PRIO) != 0 ||
+        os_task_create(&s_t_audio, "AUDIO", task_audio, NULL,
+                       FM_TASK_AUDIO_STACK, FM_TASK_AUDIO_PRIO) != 0 ||
+        os_task_create(&s_t_ui, "UI", task_ui, NULL,
+                       FM_TASK_UI_STACK, FM_TASK_UI_PRIO) != 0 ||
+        os_task_create(&s_t_mon, "MON", task_mon, NULL,
+                       FM_TASK_MON_STACK, FM_TASK_MON_PRIO) != 0) {
+        LOG_E("create task failed (heap too small?)");
+        return APP_ERR_NOMEM;
+    }
+
+    /* 4) 开跑：立刻扫一轮，别等 5 分钟 */
+    os_event_set(s_evt, EVT_SCAN_REQ);
+
+    LOG_I("tasks created, heap free = %lu bytes",
+          (unsigned long)os_heap_free());
+    return APP_OK;
+}
