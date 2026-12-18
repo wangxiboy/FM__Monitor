@@ -72,14 +72,14 @@ def main():
     d.text((28, 56), "蓝色横线=信号；VCC/GND 见各框内文字与底部电源区；逐针细节见《接线总表》",
            font=F_S, fill=GREY)
 
-    tea, ty = panel(d, 24, 96, 330, "TEA5767（I2C 0x60）", [
-        "VCC→3.3V_A  GND→GND",
+    tea, ty = panel(d, 24, 96, 330, "TEA5767（I2C 0x60，丝印 +5V）", [
+        "+5V→5V  GND→GND",
         "SCL→PB6    SDA→PB7",
         "ANT→75cm 导线",
         "音频输出→耳机(可选)",
     ], C_RF)
 
-    oled, oy = panel(d, 24, 268, 330, "OLED 0.96\"（软 I2C 0x3C）", [
+    oled, oy = panel(d, 24, 268, 330, "OLED 0.96\"（软 I2C 0x3C/0x3D）", [
         "VCC→3.3V_A  GND→GND",
         "SCL→PB8    SDA→PB9",
     ], C_IO)
@@ -117,7 +117,7 @@ def main():
         "GPIO2→悬空",
     ], C_NET)
 
-    sd, sy = panel(d, 1010, 400, 466, "MicroSD（SPI，可选）", [
+    sd, sy = panel(d, 1010, 400, 466, "MicroSD（SPI，1GB SDSC）", [
         "VCC→3.3V_A  GND→GND",
         "SCK→PA5   MISO→PA6",
         "MOSI→PA7  CS→PA4",
@@ -140,9 +140,10 @@ def main():
     link(d, mcu[0] + mcu[2], ttl[0], tly[0], "PA10/PA9")
 
     pwr, _ = panel(d, 24, 680, 1452, "电源：两路独立 3.3V，绝不共用", [
-        "5V/2A ─┬─ AMS1117 #1 ─ 3.3V_A ─ MCU / OLED / TEA5767 / SD",
+        "5V/2A ─┬─ TEA5767（板载 LDO，丝印 +5V）",
+        "       ├─ AMS1117 #1 ─ 3.3V_A ─ MCU / OLED / SD",
         "       └─ AMS1117 #2 ─ 3.3V_B ─ 只给 ESP-01S",
-        "每路：输入 100µF + 输出 470µF + 100nF；TEA5767 支路再串 10µH + 100µF",
+        "每路：输入 100µF + 输出 470µF + 100nF；5V 给 TEA5767 的支路再串 10µH + 100µF",
         "数字地与射频地单点汇合到 LDO 的 GND",
     ], C_PWR)
 

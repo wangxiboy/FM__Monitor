@@ -32,6 +32,10 @@ uint8_t tea5767_read_if_offset(void);
 /* 调谐 + 等待 + 多次采样取中值，扫频时用这一个就够 */
 int     tea5767_measure(uint16_t f10, uint8_t *level);
 
+/* kHz 粒度的细调：25kHz 复扫用，不受 0.1MHz 网格限制 */
+int     tea5767_tune_khz(uint32_t f_khz);
+int     tea5767_measure_khz(uint32_t f_khz, uint8_t *level);
+
 void    tea5767_mute(int on);
 void    tea5767_standby(int on);
 

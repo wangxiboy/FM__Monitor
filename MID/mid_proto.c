@@ -160,7 +160,7 @@ uint16_t proto_pack_text(char *buf, uint16_t cap, const char *text,
  *   $CMD,WLADD,981,5,15*XXXX
  *   $CMD,WLDEL,981*XXXX
  *   $CMD,PERIOD,300*XXXX
- *   $CMD,NET,ssid,pass,ip,port*XXXX
+ *   （NET 不支持网络下发：参数是字符串，走串口命令）
  *   $CMD,REPORT*XXXX
  */
 static int hex_val(char c)
@@ -340,10 +340,6 @@ int proto_parse(const char *line, cmd_t *cmd)
     }
     if (strncmp(p, "LIST", 4) == 0) {
         cmd->cmd = CMD_WL_LIST;
-        return 1;
-    }
-    if (strncmp(p, "NET", 3) == 0) {
-        cmd->cmd = CMD_NET_CONFIG;
         return 1;
     }
 

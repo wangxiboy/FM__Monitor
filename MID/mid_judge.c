@@ -67,19 +67,18 @@ static int16_t judge_refine_offset(uint16_t f10)
     uint8_t best_lv = 0;
     int16_t off;
 
+    /* 以 25kHz 步进在 ±100kHz 内扫 9 个点，找真正的峰。
+     * （旧版按 0.1MHz 取整，9 个点其实是同一个频点，等于没扫。） */
     for (off = -(int16_t)FM_FINE_SPAN_KHZ; off <= (int16_t)FM_FINE_SPAN_KHZ;
          off += (int16_t)FM_FINE_STEP_KHZ) {
-        int32_t f_khz = (int32_t)f10 * 100 + off;
-        uint16_t f_new;
+        int32_t  f_khz = (int32_t)f10 * 100 + off;
         uint8_t  lv;
 
         if (f_khz < (int32_t)FM_FREQ_MIN * 100 ||
             f_khz > (int32_t)FM_FREQ_MAX * 100) {
             continue;
         }
-        /* 换回 0.1MHz 单位，四舍五入到最近的一个格 */
-        f_new = (uint16_t)((f_khz + 50) / 100);
-        if (tea5767_measure(f_new, &lv) != APP_OK) {
+        if (tea5767_measure_khz((uint32_t)f_khz, &lv) != APP_OK) {
             continue;
         }
         if (lv > best_lv) {

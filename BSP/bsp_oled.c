@@ -41,9 +41,12 @@ static const uint8_t s_init_seq[] = {
     0xAF                /* display on         */
 };
 
+/* 实物可能是 0x3C，也可能是 0x3D（模块背面两个 0Ω 电阻决定） */
+static uint8_t s_addr = FM_OLED_ADDR;
+
 static int cmd(uint8_t c)
 {
-    return hw_swi2c_write_cmd(FM_OLED_ADDR, &c, 1u);
+    return hw_swi2c_write_cmd(s_addr, &c, 1u);
 }
 
 int oled_init(void)
@@ -54,9 +57,14 @@ int oled_init(void)
     s_ready = 0u;
     memset(s_fb, 0, sizeof(s_fb));
 
-    if (hw_swi2c_write_cmd(FM_OLED_ADDR, &s_init_seq[0], 1u) != 0) {
-        LOG_W("no OLED at 0x%02x", FM_OLED_ADDR);
-        return APP_ERR_IO;
+    s_addr = FM_OLED_ADDR;
+    if (hw_swi2c_write_cmd(s_addr, &s_init_seq[0], 1u) != 0) {
+        s_addr = (uint8_t)(FM_OLED_ADDR ^ 0x01u);      /* 试 0x3D */
+        if (hw_swi2c_write_cmd(s_addr, &s_init_seq[0], 1u) != 0) {
+            LOG_W("no OLED at 0x%02x or 0x%02x", FM_OLED_ADDR, s_addr);
+            return APP_ERR_IO;
+        }
+        LOG_I("OLED found at 0x%02x", s_addr);
     }
     for (i = 1; i < sizeof(s_init_seq); i++) {
         if (cmd(s_init_seq[i]) != 0) {
@@ -92,7 +100,7 @@ void oled_flush(void)
         (void)cmd((uint8_t)(0xB0u + page));      /* 设页地址 */
         (void)cmd(0x00u);                        /* 列低 4 位 */
         (void)cmd(0x10u);                        /* 列高 4 位 */
-        if (hw_swi2c_write(FM_OLED_ADDR, s_fb[page], OLED_WIDTH) != 0) {
+        if (hw_swi2c_write(s_addr, s_fb[page], OLED_WIDTH) != 0) {
             LOG_W("flush page %u failed", page);
             s_ready = 0u;
             return;

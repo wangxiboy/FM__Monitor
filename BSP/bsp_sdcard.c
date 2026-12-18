@@ -107,6 +107,10 @@ int bsp_sd_init(void)
     s_sdhc = 0u;
     s_sectors = 0u;
 
+    /* SD 规范要求初始化全程 SCK ≤ 400kHz（CMD0/CMD8/ACMD41 都在这段里）。
+     * 9MHz 下大部分卡直接不理，表现为 CMD0 超时。 */
+    hw_spi_slow(1);
+
     /* 1. 至少 74 个时钟 */
     spi_cs(0);
     for (i = 0; i < 10; i++) {
@@ -158,6 +162,8 @@ int bsp_sd_init(void)
         (void)sd_send_cmd(SD_CMD16, 512u, NULL);
         spi_cs(1);
     }
+
+    hw_spi_slow(0);             /* 就绪后提到 9MHz 读写 */
 
     s_ready = 1u;
     LOG_I("ready (%s)", s_sdhc ? "SDHC, sector addressing" : "SDSC, byte addressing");
