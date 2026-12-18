@@ -316,6 +316,8 @@ int esp_send(const uint8_t *p, uint16_t n)
                     got = 1;
                     break;
                 }
+                /* 这段窗口里到达的下行命令 / CLOSED 事件不能扔，喂回行解析器 */
+                feed_bytes(&c, 1u);
             } else {
                 os_delay_ms(2);
             }

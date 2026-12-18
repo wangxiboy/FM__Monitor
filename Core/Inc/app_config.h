@@ -22,7 +22,7 @@
 #define FM_ENABLE_OLED          1   /* 0.96" OLED 显示     */
 #define FM_ENABLE_KEY           1   /* 按键 PB0/PB1        */
 #define FM_ENABLE_AUDIO         0   /* ADC 音频取证（需 SD）*/
-#define FM_ENABLE_SD            0   /* MicroSD + FatFs     */
+#define FM_ENABLE_SD            1   /* MicroSD + FatFs     */
 #define FM_ENABLE_NET           1   /* ESP8266 上报        */
 #define FM_ENABLE_CONSOLE       1   /* 串口命令行          */
 #define FM_ENABLE_WDG           1   /* 独立看门狗（调试时可置 0 关掉）*/

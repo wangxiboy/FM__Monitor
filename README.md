@@ -14,7 +14,7 @@
 |---|---|
 | 编译 | ✅ GCC 7.3.1 (arm-none-eabi) 零 error 零 warning；Keil 工程已生成 |
 | Flash 占用 | 37.4 KB / 56 KB（65%），其中 .text 31.7KB / .rodata 5.4KB |
-| RAM 占用 | 15.2 KB / 20 KB（74%）：.data+.bss 12.6KB + 主栈 2KB + newlib 堆 0.5KB |
+| RAM 占用 | 16160 B / 20 KB（78.9%）：.data+.bss 12.6KB + 主栈 2KB + newlib 堆 0.5KB |
 | 分层检查 | ✅ python Docs/check_layers.py 全项通过（无越层、无 malloc、栈预算够） |
 | 已实现 | 全频段扫描、噪声底、六级判定、告警状态机、白名单 Flash A/B 双页、环形日志、ESP8266 AT 状态机 + 上报、OLED、按键、串口命令行、FreeRTOS 六任务 |
 | 看门狗 | ✅ 独立看门狗已启用（2s 超时，MonTask 每秒喂），可用 `FM_ENABLE_WDG 0` 关掉调试 |

@@ -46,12 +46,14 @@ static volatile uint16_t s_dbg_rx_rd;
 static uint8_t  s_esp_rx[ESP_RX_SIZE];
 static volatile uint16_t s_esp_rd;
 
-/* ADC 双缓冲 */
+/* ADC 双缓冲：只有 FM_ENABLE_AUDIO=1 时才需要，关掉时不要占 RAM */
 #define AUDIO_DMA_CHUNK   256u
+#if FM_ENABLE_AUDIO
 static uint16_t s_adc_raw[AUDIO_DMA_CHUNK * 2u];
 static uint8_t  s_adc_out[AUDIO_DMA_CHUNK];
 static hw_adc_cb_t s_adc_cb;
 static void       *s_adc_user;
+#endif
 static volatile uint8_t s_adc_running;
 
 /* ============================================================ 小工具 */
@@ -539,6 +541,19 @@ int hw_spi_init(void)
     return 0;
 }
 
+void hw_spi_slow(int on)
+{
+    /* SD 卡初始化阶段（CMD0/CMD8/ACMD41）要求 SCK ≤ 400kHz。
+     * 改 BR 之前必须先关掉 SPE，否则分频不会生效。 */
+    uint16_t br = (uint16_t)(on ? SPI_BaudRatePrescaler_256
+                                : SPI_BaudRatePrescaler_8);
+
+    SPI1->CR1 &= (uint16_t)~0x0040u;
+    SPI1->CR1 &= (uint16_t)~0x0038u;        /* 清 BR[2:0] */
+    SPI1->CR1 |= (uint16_t)(br & 0x0038u);
+    SPI1->CR1 |= 0x0040u;
+}
+
 int hw_spi_xfer(const uint8_t *tx, uint8_t *rx, uint16_t n)
 {
     uint32_t guard;
@@ -578,6 +593,8 @@ void hw_spi_cs(int level)
 }
 
 /* ============================================================ ADC 音频 */
+/** 音频采集：关掉时整段不参与编译（连 1.25KB 缓冲都不占） */
+#if FM_ENABLE_AUDIO
 int hw_adc_start(hw_adc_cb_t cb, void *user)
 {
     GPIO_InitTypeDef gpio;
@@ -697,6 +714,7 @@ void DMA1_Channel1_IRQHandler(void)
     }
     s_adc_cb(s_adc_out, AUDIO_DMA_CHUNK, s_adc_user);
 }
+#endif /* FM_ENABLE_AUDIO */
 
 /* ============================================================ 内部 Flash */
 int hw_flash_erase_page(uint32_t addr)

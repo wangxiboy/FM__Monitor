@@ -35,6 +35,7 @@
 #include "bsp_oled.h"
 #include "bsp_key.h"
 #include "bsp_audio.h"
+#include "bsp_sdcard.h"
 #include "bsp_esp8266.h"
 
 /* MID */
@@ -457,6 +458,14 @@ int app_self_test(void)
 #endif
     LOG_I("watchdog reset cause: 0x%02lX",
           (unsigned long)hw_wdg_reset_cause());
+
+#if FM_ENABLE_SD
+    if (bsp_sd_init() == APP_OK) {
+        LOG_I("MicroSD: ready, %lu sectors", (unsigned long)bsp_sd_sectors());
+    } else {
+        LOG_W("MicroSD: not ready (check CS/SCK/MISO/MOSI and 3.3V)");
+    }
+#endif
 
     (void)db_init();
     db_selftest(&dbs);

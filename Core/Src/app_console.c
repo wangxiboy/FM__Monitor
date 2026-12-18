@@ -354,8 +354,20 @@ static void exec(char *line)
             next_raw(&p, pass, sizeof(pass)) &&
             next_raw(&p, ip, sizeof(ip)) &&
             tok_num(&p, &port)) {
-            (void)esp_config(ssid, pass, ip, (uint16_t)port);
-            LOG_I("net -> %s / %s:%ld", ssid, ip, (long)port);
+            db_net_cfg_t nc;
+            memset(&nc, 0, sizeof(nc));
+            (void)fmt_strcpy(nc.ssid, sizeof(nc.ssid), ssid);
+            (void)fmt_strcpy(nc.pass, sizeof(nc.pass), pass);
+            (void)fmt_strcpy(nc.ip, sizeof(nc.ip), ip);
+            nc.port = (uint16_t)port;
+
+            (void)esp_config(nc.ssid, nc.pass, nc.ip, nc.port);
+            LOG_I("net -> %s / %s:%ld", nc.ssid, nc.ip, (long)port);
+            if (db_net_save(&nc) == APP_OK) {
+                LOG_I("net config saved to flash (survives reboot)");
+            } else {
+                LOG_E("net config save FAILED (falls back after reboot)");
+            }
         } else {
             LOG_W("usage: NET <ssid> <pass> <ip> <port>");
         }

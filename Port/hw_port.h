@@ -68,6 +68,9 @@ int      hw_swi2c_write_cmd(uint8_t addr7, const uint8_t *p, uint16_t n);
 /* ------------------------------------------------------------ SPI（SD 卡） */
 int      hw_spi_init(void);
 int      hw_spi_xfer(const uint8_t *tx, uint8_t *rx, uint16_t n);
+
+/* SPI 时钟慢速档：SD 卡初始化时必须先降速（≤400kHz），初始化完成再提速 */
+void     hw_spi_slow(int on);
 void     hw_spi_cs(int level);
 
 /* ------------------------------------------------------------ ADC 音频 */
