@@ -42,7 +42,6 @@ static uint16_t    s_line_len;
 static esp_state_t s_st;
 static uint32_t    s_t0;
 static uint8_t     s_tries;
-static uint8_t     s_baud_tried;
 static uint32_t    s_baud;
 static uint32_t    s_evt;
 static uint32_t    s_last_rx;       /* 最近一次收到任何字节的时刻 */
@@ -208,7 +207,6 @@ int esp_init(void)
     s_ipd_len   = 0u;
     s_ipd_want  = 0u;
     s_ipd_ready = 0u;
-    s_baud_tried = 0u;
     s_baud      = FM_ESP_BAUD;
     s_evt       = 0u;
     s_last_rx   = os_millis();
@@ -400,13 +398,18 @@ void esp_poll(void)
             send_at("AT+CIPMUX=0\r\n");
             enter(ESP_ST_JOIN);
         } else if (since() > 2000u) {
-            if (s_baud_tried == 0u && s_baud == 115200u) {
-                s_baud_tried = 1u;
+            /* 两个波特率要轮着试。原来的逻辑是"115200 失败就切 9600，
+             * 以后再也不回 115200 了"——只要第一次 AT 没赶上（模块刚上电
+             * 还在启动、串口还没就绪），后面就永远停在 9600 等一个 115200
+             * 的模块，现象就是日志里只剩 ESP silent。 */
+            if (s_baud == 115200u) {
                 s_baud = 9600u;
                 (void)hw_uart_set_baud(HW_UART_WIFI, s_baud);
                 LOG_W("no AT reply at 115200, retry at 9600");
                 enter(ESP_ST_RESET);
             } else {
+                s_baud = 115200u;
+                (void)hw_uart_set_baud(HW_UART_WIFI, s_baud);
                 LOG_E("ESP silent: check 3V3 current, CH_PD=high, TX/RX swapped");
                 enter(ESP_ST_BACKOFF);
             }
