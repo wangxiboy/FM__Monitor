@@ -26,6 +26,9 @@ int      alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
 
 /* 连续命中计数（judge 里 +分用） */
 uint8_t  alarm_hit_count(uint16_t f10);
+
+/* 判定门限要和 mid_judge 保持一致（THR 命令改的是判定阈值） */
+void     alarm_set_threshold(uint8_t thr);
 uint8_t  alarm_state_at(uint16_t f10);
 
 uint16_t alarm_next_seq(void);

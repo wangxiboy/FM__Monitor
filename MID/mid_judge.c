@@ -43,7 +43,8 @@ int mid_judge_init(void)
 
 void mid_judge_set_threshold(uint8_t thr)
 {
-    s_threshold = CLAMP(thr, 1u, 15u);
+    s_threshold = (uint8_t)CLAMP(thr, 1u, 15u);
+    alarm_set_threshold(s_threshold);   /* 状态机用同一把尺子 */
 }
 
 uint8_t mid_judge_threshold(void)

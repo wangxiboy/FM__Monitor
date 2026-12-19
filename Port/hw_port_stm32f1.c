@@ -1,4 +1,4 @@
-﻿/*
+/*
  * hw_port_stm32f1.c —— hw_port.h 在 STM32F103x8/B（中容量）上的实现
  * ============================================================================
  * 这是全工程唯一直接操作 STM32 外设寄存器的文件（通过标准外设库）。
@@ -54,7 +54,9 @@ static uint8_t  s_adc_out[AUDIO_DMA_CHUNK];
 static hw_adc_cb_t s_adc_cb;
 static void       *s_adc_user;
 #endif
+#if FM_ENABLE_AUDIO
 static volatile uint8_t s_adc_running;
+#endif
 
 /* ============================================================ 小工具 */
 #define TIMEOUT_LOOP(us)   (((us) < 2u) ? 2u : ((us) * (s_sysclk / 1000000u) / 8u))
@@ -141,8 +143,13 @@ static void usart2_init(uint32_t baud)
     USART_InitTypeDef u;
     DMA_InitTypeDef   dma;
 
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART2 | RCC_AHBPeriph_DMA1, ENABLE);
+    /* 原来写成 RCC_APB1PeriphClockCmd(... | RCC_AHBPeriph_DMA1) 是错的：
+     * RCC_AHBPeriph_DMA1 的位值是 1，写进 APB1ENR 只是误开了 TIM2，
+     * DMA1 的 AHB 时钟从来没开过（ADC 不开时），导致 CH6 的 CNDTR 读回 0，
+     * hw_uart_read() 的 wr = 512 - 0 = 512 永远追不上 s_esp_rd，
+     * esp_poll() 的 while 读空循环变成死循环把整个系统拖死。 */
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART2, ENABLE);
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
 
     u.USART_BaudRate            = baud;
     u.USART_WordLength          = USART_WordLength_8b;
@@ -227,7 +234,16 @@ uint32_t hw_uart_read(hw_uart_t u, uint8_t *p, uint32_t max)
             s_dbg_rx_rd = (uint16_t)((s_dbg_rx_rd + 1u) % DBG_RX_SIZE);
         }
     } else {
-        uint16_t wr = (uint16_t)(ESP_RX_SIZE - DMA_GetCurrDataCounter(DMA1_Channel6));
+        uint16_t cndtr = DMA_GetCurrDataCounter(DMA1_Channel6);
+        uint16_t wr;
+
+        /* 防御：CNDTR 读回 0（暂停/刚绕回的那一瞬）时 512-CNDTR = 512，
+         * 而 s_esp_rd 只在 0~511 里转，条件 s_esp_rd != wr 永远成立，
+         * 会把 while 变成死循环。把 512 归一到 0。 */
+        if (cndtr > ESP_RX_SIZE) {
+            cndtr = 0u;
+        }
+        wr = (uint16_t)((ESP_RX_SIZE - cndtr) % ESP_RX_SIZE);
         while (got < max && s_esp_rd != wr) {
             p[got++] = s_esp_rx[s_esp_rd];
             s_esp_rd = (uint16_t)((s_esp_rd + 1u) % ESP_RX_SIZE);
@@ -241,7 +257,11 @@ void hw_uart_flush_rx(hw_uart_t u)
     if (u == HW_UART_DEBUG) {
         s_dbg_rx_rd = s_dbg_rx_wr;
     } else {
-        s_esp_rd = (uint16_t)(ESP_RX_SIZE - DMA_GetCurrDataCounter(DMA1_Channel6));
+        uint16_t cndtr = DMA_GetCurrDataCounter(DMA1_Channel6);
+        if (cndtr > ESP_RX_SIZE) {
+            cndtr = 0u;
+        }
+        s_esp_rd = (uint16_t)((ESP_RX_SIZE - cndtr) % ESP_RX_SIZE);
     }
 }
 
@@ -771,8 +791,9 @@ void hw_flash_read(uint32_t addr, void *p, uint32_t n)
 /* ============================================================ 看门狗 */
 void hw_wdg_init(uint32_t timeout_ms)
 {
-    /* LSI ≈ 40kHz，预分频 64 → 每计数 1.6ms */
-    uint32_t reload = timeout_ms / 2u;     /* 粗算：1 计数 ≈ 1.6ms，留一半余量 */
+    /* LSI ≈ 40kHz，预分频 64 → 每计数 1.6ms（625Hz）
+     * 要 timeout_ms 毫秒 → 计数 = timeout_ms / 1.6 = timeout_ms * 5 / 8 */
+    uint32_t reload = (timeout_ms * 5u) / 8u;
     if (reload > 0xFFFu) {
         reload = 0xFFFu;
     }

@@ -150,7 +150,7 @@ uint16_t wlb_cand_count(void)
 {
     uint16_t i;
     uint16_t n = 0u;
-    uint8_t  th = hit_threshold(WLB_MIN_HITS_PCT);
+    uint8_t  th = hit_threshold(s_pct);
 
     for (i = 0; i < FM_POINTS; i++) {
         if (is_candidate(i, th)) {
@@ -164,7 +164,7 @@ int wlb_cand_get(uint16_t idx, wl_cand_t *out)
 {
     uint16_t i;
     uint16_t n = 0u;
-    uint8_t  th = hit_threshold(WLB_MIN_HITS_PCT);
+    uint8_t  th = hit_threshold(s_pct);
 
     if (out == NULL) {
         return APP_ERR_PARAM;
@@ -195,9 +195,9 @@ int wlb_commit(uint8_t min_pct, uint16_t *added)
     uint16_t n = 0u;
     uint8_t  th = hit_threshold(min_pct);
 
-    if (s_rounds < WLB_ABS_MIN_HITS) {
+    if (s_rounds < FM_WLB_MIN_ROUNDS) {
         LOG_E("only %u round(s) fed, need at least %u", s_rounds,
-              WLB_ABS_MIN_HITS);
+              FM_WLB_MIN_ROUNDS);
         return APP_ERR;
     }
 

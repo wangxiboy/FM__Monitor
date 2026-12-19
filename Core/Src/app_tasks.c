@@ -1,4 +1,4 @@
-﻿/*
+/*
  * app_tasks.c —— 任务层：六个任务，只做调度不做算法
  * ============================================================================
  *             ┌──────────┐   EVT_SWEEP_DONE   ┌───────────┐
@@ -35,7 +35,6 @@
 #include "bsp_oled.h"
 #include "bsp_key.h"
 #include "bsp_audio.h"
-#include "bsp_sdcard.h"
 #include "bsp_esp8266.h"
 
 /* MID */
@@ -73,6 +72,7 @@ static volatile uint8_t  s_mode = FM_MODE_BUILD;   /* 上电默认建库期 */
 enum { HB_SCAN = 0, HB_JUDGE, HB_NET, HB_AUDIO, HB_UI, HB_MON };
 
 static void emit_to_net(const char *line);
+static uint8_t s_rpt_lines;
 static void cmd_drain(void);
 
 /* ============================================================ 扫描任务 */
@@ -168,9 +168,13 @@ static void task_audio(void *arg)
             if (audio_start(NULL) == APP_OK) {
                 os_delay_ms(FM_AUDIO_SECONDS * 1000u);
                 audio_stop();
+                LOG_I("evidence captured for %u.%u MHz", FM_FREQ_TO_MHZ(a.freq),
+                      FM_FREQ_FRAC(a.freq));
+            } else {
+                /* 音频关闭（FM_ENABLE_AUDIO=0）时不要谎报“已取证” */
+                LOG_D("audio disabled, skip evidence for %u.%u MHz",
+                      FM_FREQ_TO_MHZ(a.freq), FM_FREQ_FRAC(a.freq));
             }
-            LOG_I("evidence captured for %u.%u MHz", FM_FREQ_TO_MHZ(a.freq),
-                  FM_FREQ_FRAC(a.freq));
         }
     }
 }
@@ -301,7 +305,7 @@ static void task_mon(void *arg)
             LOG_I("hb scan=%lu judge=%lu net=%lu ui=%lu | heap free=%lu",
                   (unsigned long)s_hb[HB_SCAN], (unsigned long)s_hb[HB_JUDGE],
                   (unsigned long)s_hb[HB_NET], (unsigned long)s_hb[HB_UI],
-                  (unsigned long)0);
+                  (unsigned long)os_heap_free());
             LOG_I("stack free: scan=%lu judge=%lu net=%lu ui=%lu (words)",
                   (unsigned long)os_task_stack_free(s_t_scan),
                   (unsigned long)os_task_stack_free(s_t_judge),
@@ -384,12 +388,15 @@ static void handle_cmd(const cmd_t *c)
     case CMD_COMMIT_WL: {
         uint16_t added = 0u;
         uint8_t  pct = (c->arg8 >= 10u) ? c->arg8 : FM_WLB_MIN_HITS_PCT;
-        if (wlb_commit(pct, &added) == APP_OK) {
+        int      rc = wlb_commit(pct, &added);
+
+        /* 约定：wlb_commit 返回"写进白名单的条数"，<0 才是失败 */
+        if (rc > 0) {
             s_mode = FM_MODE_MONITOR;
             (void)db_mode_set(FM_MODE_MONITOR);
             LOG_I("committed %u station(s), now MONITOR mode", added);
         } else {
-            LOG_W("commit failed (no candidate?)");
+            LOG_W("commit failed: rc=%d (need more rounds or lower pct?)", rc);
         }
         break;
     }
@@ -407,6 +414,7 @@ static void handle_cmd(const cmd_t *c)
         break;
     case CMD_GET_STATUS:
         LOG_D("host requested STATUS report");
+        s_rpt_lines = 0u;
         app_report_status(emit_to_net);
         break;
     case CMD_GET_CAND:
@@ -414,10 +422,12 @@ static void handle_cmd(const cmd_t *c)
             wlb_set_pct(c->arg8);
         }
         LOG_D("host requested CAND report");
+        s_rpt_lines = 0u;
         app_report_candidates(emit_to_net);
         break;
     case CMD_WL_LIST:
         LOG_D("host requested whitelist");
+        s_rpt_lines = 0u;
         app_report_whitelist(emit_to_net);
         break;
     default:
@@ -432,9 +442,14 @@ static void on_net_cmd(const cmd_t *c)
 }
 
 /* 把报告的一行通过网络发出去（TXT 帧） */
+/* 一次报告最多往 TXT 队列塞 19 行（队列深度 20）。
+ * 超出的部分不发——header 里的总数仍然是对的，串口 CAND/WL 能看全量。 */
 static void emit_to_net(const char *line)
 {
-    (void)net_send_text(line);
+    if (s_rpt_lines < 19u) {
+        (void)net_send_text(line);
+        s_rpt_lines++;
+    }
 }
 
 static void cmd_drain(void)
@@ -449,6 +464,7 @@ static void cmd_drain(void)
 int app_self_test(void)
 {
     db_selftest_t dbs;
+    uint32_t wdg_cause;
 
     LOG_I("---- self test ----");
     LOG_I("TEA5767 @0x%02X : %s", FM_TEA5767_ADDR,
@@ -456,16 +472,8 @@ int app_self_test(void)
 #if FM_ENABLE_OLED
     LOG_I("OLED    @0x%02X : probing on soft I2C", FM_OLED_ADDR);
 #endif
-    LOG_I("watchdog reset cause: 0x%02lX",
-          (unsigned long)hw_wdg_reset_cause());
-
-#if FM_ENABLE_SD
-    if (bsp_sd_init() == APP_OK) {
-        LOG_I("MicroSD: ready, %lu sectors", (unsigned long)bsp_sd_sectors());
-    } else {
-        LOG_W("MicroSD: not ready (check CS/SCK/MISO/MOSI and 3.3V)");
-    }
-#endif
+    wdg_cause = hw_wdg_reset_cause();   /* 读一次就会清标志，存下来后面接着用 */
+    LOG_I("watchdog reset cause: 0x%02lX", (unsigned long)wdg_cause);
 
     (void)db_init();
     db_selftest(&dbs);
@@ -485,10 +493,9 @@ int app_self_test(void)
     #if FM_ENABLE_WDG
     /* 看门狗放在最后启用：前面任何一步卡住，都能立刻复位，而不是带着半死状态跑 */
     {
-        uint32_t cause = hw_wdg_reset_cause();
         hw_wdg_init(FM_WDG_TIMEOUT_MS);
         LOG_I("watchdog enabled (%u ms), last reset cause=0x%08lX",
-              (unsigned int)FM_WDG_TIMEOUT_MS, (unsigned long)cause);
+              (unsigned int)FM_WDG_TIMEOUT_MS, (unsigned long)wdg_cause);
     }
 #endif
     return APP_OK;
@@ -496,6 +503,10 @@ int app_self_test(void)
 
 int app_init(void)
 {
+    /* 0) 模式从 Flash 页头恢复：上次 COMMIT 过就直接进监测期 */
+    s_mode = (uint8_t)db_mode_get();
+    LOG_I("boot mode = %s", (s_mode == FM_MODE_MONITOR) ? "MONITOR" : "BUILD");
+
     /* 1) 同步对象 —— 先建，后面所有任务都依赖它们 */
     s_evt = os_event_create();
     s_alarm_q = os_queue_create(sizeof(alarm_t), FM_ALARM_Q_LEN);

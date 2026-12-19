@@ -342,6 +342,32 @@ int proto_parse(const char *line, cmd_t *cmd)
         cmd->cmd = CMD_WL_LIST;
         return 1;
     }
+    /* ---- 建库三件套 + 落盘：上位机按钮发的就是这几条 ---- */
+    if (strncmp(p, "BUILD", 5) == 0) {
+        cmd->cmd = CMD_BUILD_MODE;
+        return 1;
+    }
+    if (strncmp(p, "COMMIT", 6) == 0) {
+        uint32_t v;
+        cmd->cmd = CMD_COMMIT_WL;
+        cmd->arg8 = FM_WLB_MIN_HITS_PCT;
+        p += 6;
+        if (*p == ',') {
+            p++;
+            if (parse_u32(&p, &v)) {
+                cmd->arg8 = (uint8_t)CLAMP(v, 10u, 100u);
+            }
+        }
+        return 1;
+    }
+    if (strncmp(p, "WSAVE", 5) == 0) {
+        cmd->cmd = CMD_WL_SAVE;
+        return 1;
+    }
+    if (strncmp(p, "WLCLEAR", 7) == 0) {
+        cmd->cmd = CMD_WL_CLEAR;
+        return 1;
+    }
 
     LOG_W("unknown command: %s", p);
     return 0;

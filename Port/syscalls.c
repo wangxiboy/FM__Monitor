@@ -9,6 +9,10 @@
  *   本文件自己实现一份，任何工具链、任何 IDE 都能链上。
  * ============================================================================
  */
+/* Keil AC6（armclang）自带 C 库，没有 <sys/stat.h>，也不需要这些 newlib 桩。
+ * 用 __ARMCC_VERSION 把它整个屏蔽掉，一份源码在两个工具链下都能用。 */
+#if !defined(__ARMCC_VERSION)
+
 #include <stddef.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -66,3 +70,5 @@ int _read(int fd, char *ptr, int len) { (void)fd; (void)ptr; (void)len; return 0
 int _kill(int pid, int sig)     { (void)pid; (void)sig; errno = EINVAL; return -1; }
 int _getpid(void)               { return 1; }
 void _exit(int status)          { (void)status; for (;;) { } }
+
+#endif /* !__ARMCC_VERSION */

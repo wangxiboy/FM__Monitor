@@ -73,6 +73,8 @@ void DebugMon_Handler(void)
 /* --------- FreeRTOS 钩子：都是"必须立刻看见"的错误 --------- */
 void vApplicationStackOverflowHook(void *task, char *task_name)
 {
+    (void)task;
+    (void)task_name;
     LOG_E("stack overflow in task %s", task_name ? task_name : "?");
     hw_led_alarm(1);
     for (;;) {

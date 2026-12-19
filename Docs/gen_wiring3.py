@@ -102,7 +102,7 @@ def main():
         "PA2 USART2_TX PA3 USART2_RX",
         "PB13 ESP_CH_PD  PB12 ESP_RST",
         "PA5 SCK  PA6 MISO",
-        "PA7 MOSI PA4 SD_CS",
+        "PA7 保留 PA4 保留",
         "PA9 USART1_TX PA10 USART1_RX",
         "PA13 SWDIO   PA14 SWCLK",
     ], C_MCU)
@@ -117,11 +117,6 @@ def main():
         "GPIO2→悬空",
     ], C_NET)
 
-    sd, sy = panel(d, 1010, 400, 466, "MicroSD（SPI，1GB SDSC）", [
-        "VCC→3.3V_A  GND→GND",
-        "SCK→PA5   MISO→PA6",
-        "MOSI→PA7  CS→PA4",
-    ], C_IO)
 
     ttl, tly = panel(d, 1010, 548, 466, "USB-TTL 调试口（115200）", [
         "TX→PA10（MCU 的 RX）",
@@ -136,14 +131,13 @@ def main():
 
     link(d, mcu[0] + mcu[2], esp[0], ey[1], "PA3/PA2")
     link(d, mcu[0] + mcu[2], esp[0], ey[3], "PB13/PB12")
-    link(d, mcu[0] + mcu[2], sd[0], sy[1], "PA5/6/7/4")
     link(d, mcu[0] + mcu[2], ttl[0], tly[0], "PA10/PA9")
 
     pwr, _ = panel(d, 24, 680, 1452, "电源：两路独立 3.3V，绝不共用", [
         "5V/2A ─┬─ TEA5767（板载 LDO，丝印 +5V）",
-        "       ├─ AMS1117 #1 ─ 3.3V_A ─ MCU / OLED / SD",
+        "       ├─ AMS1117 #1 ─ 3.3V_A ─ MCU / OLED",
         "       └─ AMS1117 #2 ─ 3.3V_B ─ 只给 ESP-01S",
-        "每路：输入 100µF + 输出 470µF + 100nF；5V 给 TEA5767 的支路再串 10µH + 100µF",
+        "每路：输入 100µF + 输出 470µF + 100nF；5V 给 TEA5767 的支路再串 10µH + 100µF；SD 卡本项目不用",
         "数字地与射频地单点汇合到 LDO 的 GND",
     ], C_PWR)
 

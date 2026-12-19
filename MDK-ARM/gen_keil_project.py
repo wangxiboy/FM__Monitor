@@ -23,40 +23,25 @@ INCLUDE_PATHS = [
 
 DEFINES = "USE_STDPERIPH_DRIVER,STM32F10X_MD,HSE_VALUE=8000000"
 
+def scan_c(subdir):
+    """自动扫描某目录下的 .c（路径相对 MDK-ARM），按文件名排序。
+
+    这里原来是手写的文件清单，结果后来新增了 app_report.c 和 bsp_sdcard.c
+    忘记加进来，Keil 编译时直接报 undefined symbol。
+    改成扫描后，以后再加 .c 文件不会再漏。"""
+    d = os.path.join(ROOT, subdir)
+    out = []
+    for fn in sorted(os.listdir(d)):
+        if fn.endswith(".c") and fn != "syscalls.c":
+            out.append("..\\%s\\%s" % (subdir.replace("/", "\\"), fn))
+    return out
+
+
 GROUPS = [
-    ("Core", [
-        r"..\Core\Src\main.c",
-        r"..\Core\Src\app_tasks.c",
-        r"..\Core\Src\app_console.c",
-        r"..\Core\Src\log.c",
-        r"..\Core\Src\fmt.c",
-        r"..\Core\Src\stm32f10x_it.c",
-    ]),
-    ("Port", [
-        r"..\Port\hw_port_stm32f1.c",
-        r"..\Port\os_port_freertos.c",
-        r"..\Port\syscalls.c",
-    ]),
-    ("BSP", [
-        r"..\BSP\bsp_tea5767.c",
-        r"..\BSP\bsp_flash.c",
-        r"..\BSP\bsp_esp8266.c",
-        r"..\BSP\bsp_oled.c",
-        r"..\BSP\bsp_key.c",
-        r"..\BSP\bsp_audio.c",
-        r"..\Core\Src\oled_font.c",
-    ]),
-    ("MID", [
-        r"..\MID\mid_scan.c",
-        r"..\MID\mid_judge.c",
-        r"..\MID\mid_alarm.c",
-        r"..\MID\mid_station_db.c",
-        r"..\MID\mid_log_ring.c",
-        r"..\MID\mid_time.c",
-        r"..\MID\mid_proto.c",
-        r"..\MID\mid_net_at.c",
-        r"..\MID\mid_wl_build.c",
-    ]),
+    ("Core", scan_c("Core/Src")),
+    ("Port", scan_c("Port")),
+    ("BSP", scan_c("BSP")),
+    ("MID", scan_c("MID")),
     ("Startup", [
         r"..\ThirdParty\CMSIS\startup_arm\startup_stm32f10x_md.s",
     ]),
@@ -208,6 +193,24 @@ HEAD = """<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
           <TargetDlgDll>TCM.DLL</TargetDlgDll>
           <TargetDlgDllArguments>-pCM3</TargetDlgDllArguments>
         </DllOption>
+        <Utilities>
+        <Flash1>
+        <UseTargetDll>1</UseTargetDll>
+        <UseExternalTool>0</UseExternalTool>
+        <RunIndependent>0</RunIndependent>
+        <UpdateFlashBeforeDebugging>1</UpdateFlashBeforeDebugging>
+        <Capability>1</Capability>
+        <DriverSelection>4101</DriverSelection>
+        </Flash1>
+        <bUseTDR>1</bUseTDR>
+        <Flash2>BIN\\UL2V8M.DLL</Flash2>
+        <Flash3></Flash3>
+        <Flash4></Flash4>
+        <pFcarmOut></pFcarmOut>
+        <pFcarmGrp></pFcarmGrp>
+        <pFcArmRoot></pFcArmRoot>
+        <FcArmLst>0</FcArmLst>
+        </Utilities>
         <TargetArmAds>
           <ArmAdsMisc>
             <GenerateListings>0</GenerateListings>

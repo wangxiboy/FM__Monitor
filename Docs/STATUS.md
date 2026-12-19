@@ -12,9 +12,9 @@
 | 项 | 数值 |
 |---|---|
 | 手写文件 | 51 个 C 源/头（.c 27 + .h 24）+ 3 个上位机脚本 |
-| 手写代码 | 约 8256 行（不含 HAL/FreeRTOS 内核） |
-| Flash | 41.4 KB / 56 KB（72%） |
-| RAM | 16160 B / 20 KB（78.9%） |
+| 手写代码 | 约 8357 行（不含 HAL/FreeRTOS 内核） |
+| Flash | 43.4 KB / 56 KB（75.7%） |
+| RAM | 20040 B / 20 KB（97.9%；含 FreeRTOS 堆 9.5KB，六任务栈都在堆里） |
 | 编译 | GCC 7.3.1，**0 error 0 warning** |
 | 分层检查 | `python Docs/check_layers.py` 全项通过 |
 | 协议一致性 | 14 条下行命令，解析与处理一一对应（无静默忽略） |
@@ -32,7 +32,7 @@
 | `Core/Inc/app_config.h` | ✅ | 全部可调参数集中于此 |
 | `Core/Inc/common.h` | ✅ | 跨模块结构体 + 模式/命令/事件位 |
 | `Core/Inc/fmt.h` / `Src/fmt.c` | ✅ | 自制 snprintf（不依赖 newlib/MicroLIB） |
-| `Port/FreeRTOSConfig.h` | ✅ | 7KB 堆、优先级 7、栈溢出检测开 |
+| `Port/FreeRTOSConfig.h` | ✅ | 9.5KB 堆、优先级 7、栈溢出检测开 |
 | `Core/Inc/log.h` / `Src/log.c` | ✅ | 分级日志 |
 
 ### 2.2 驱动层（BSP）
@@ -45,7 +45,7 @@
 | OLED | `bsp_oled.c/.h` + `oled_font.c` | 292 | ⏳ | SSD1306 软件 I²C，1KB 显存，字库自动生成 |
 | 按键 | `bsp_key.c/.h` | 91 | ⏳ | 20ms 消抖 + 长短按 |
 | 音频采集 | `bsp_audio.c/.h` | 69 | 🟡 | 采集逻辑完整，但 `FM_ENABLE_AUDIO=0` 走桩 |
-| SD 卡 | `bsp_sdcard.c/.h` | 216 | 🟡 | 扇区读写实现了，但 `FM_ENABLE_SD=0`；**FatFs 未内置** |
+| SD 卡 | `bsp_sdcard.c/.h` | 216 | ⚪ | 本项目不使用（`FM_ENABLE_SD=0`），代码留作扩展 |
 
 ### 2.3 业务层（MID）
 
@@ -93,7 +93,7 @@
 
 ## 三、三个"半成品"的具体缺口
 
-### 3.1 SD 卡 / FatFs（🟡）
+### 3.1 SD 卡 / FatFs（本项目不使用）
 
 - **已有**：`bsp_sdcard.c` 的 CMD0/CMD8/ACMD41/CMD17/CMD24 全流程、512 字节扇区读写
 - **缺**：FatFs 文件系统（`f_mount/f_open/f_write`）

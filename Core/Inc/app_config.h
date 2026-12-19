@@ -1,4 +1,4 @@
-﻿/*
+/*
  * app_config.h —— 全工程唯一的参数中心（single source of truth）
  * ============================================================================
  * 规矩（组长定的，评审时逐条查）：
@@ -22,7 +22,7 @@
 #define FM_ENABLE_OLED          1   /* 0.96" OLED 显示     */
 #define FM_ENABLE_KEY           1   /* 按键 PB0/PB1        */
 #define FM_ENABLE_AUDIO         0   /* ADC 音频取证（需 SD）*/
-#define FM_ENABLE_SD            1   /* MicroSD + FatFs     */
+#define FM_ENABLE_SD            0   /* 本项目不使用 SD 卡（1GB 卡不参与实验） */
 #define FM_ENABLE_NET           1   /* ESP8266 上报        */
 #define FM_ENABLE_CONSOLE       1   /* 串口命令行          */
 #define FM_ENABLE_WDG           1   /* 独立看门狗（调试时可置 0 关掉）*/
@@ -98,17 +98,32 @@
 /* ------------------------------------------------------------ 任务 */
 /* 优先级：数值越大越高。扫描最高（数据错了整条链都错），显示最低。 */
 #define FM_TASK_SCAN_PRIO       4
-#define FM_TASK_SCAN_STACK      176u
+/* 扫描任务里会调用 LOG_W（log_printf 帧 ~336B + fmt_vsnprintf ~168B），
+ * mid_scan_run 自身还有几十字节局部变量，176 字(704B) 余量太小，
+ * 留 208 字(832B)。 */
+#define FM_TASK_SCAN_STACK      208u
 #define FM_TASK_JUDGE_PRIO      3
-#define FM_TASK_JUDGE_STACK      224u
+/* 判定任务栈上有 spectrum_t + alarm_t[4]（~290B 局部），告警时还会走
+ * net_send_alarm（栈上有 320B 打包缓冲）→ cache_put → LOG_W，最坏 ~1140B。
+ * 256 字(1024B) 会被打穿，留 320 字(1280B)。 */
+#define FM_TASK_JUDGE_STACK      320u
 #define FM_TASK_NET_PRIO        2
-#define FM_TASK_NET_STACK      240u
+/* NET 的调用链最深：net_poll → esp_poll → LOG_*（log_printf 336B + fmt 168B）。
+ * 240 字(960B) 会被 592+88+504 打穿，留到 352 字(1408B)。 */
+#define FM_TASK_NET_STACK      352u
 #define FM_TASK_AUDIO_PRIO      2
-#define FM_TASK_AUDIO_STACK      160u
+/* 任务里任何一条 LOG_* 的调用链实测深 ~500B（log_printf 行缓冲 + fmt_vsnprintf
+ * + emit_number），AUDIO 自己还有 ~24B 帧，160 字(640B) 不够。 */
+#define FM_TASK_AUDIO_STACK      208u
 #define FM_TASK_UI_PRIO         1
-#define FM_TASK_UI_STACK      176u
+/* UI 要跑 ui_render（OLED 刷新），还要执行串口命令行：
+ * task_ui → app_console_poll(内联 exec + 各命令) → db_init → net_block_load → LOG_*
+ * 这条链实测 ~1120B，176 字(704B) 必溢。留 320 字(1280B)。 */
+#define FM_TASK_UI_STACK      320u
 #define FM_TASK_MON_PRIO        1
-#define FM_TASK_MON_STACK      128u
+/* 30s 心跳两条 LOG_I（带 5 个参数）实测 ~500B 调用链 + 40B 帧。
+ * 128 字(512B) 会栈溢出，192→224 字(896B) 更稳。 */
+#define FM_TASK_MON_STACK      224u
 
 #define FM_TASK_NET_TICK_MS     100u    /* AT 状态机推进间隔              */
 #define FM_TASK_UI_TICK_MS      200u    /* OLED 刷新间隔                  */

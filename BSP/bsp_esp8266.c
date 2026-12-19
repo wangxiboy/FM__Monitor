@@ -1,4 +1,4 @@
-﻿/*
+/*
  * bsp_esp8266.c —— AT 指令状态机
  * ============================================================================
  * 核心思想：任何一步都不许"发完就死等"。发完立刻返回，由 esp_poll() 推动状态。
@@ -325,7 +325,11 @@ int esp_send(const uint8_t *p, uint16_t n)
         if (!got) {
             s_stat.errors++;
             s_stat.drops++;
-            LOG_W("no '>' prompt");
+            /* 注意：这里原来是 LOG_W。它位于 判定/网络 任务 → net_send_alarm →
+             * send_frame → esp_send 的调用链里，再叠上 log_printf 的 ~470B，
+             * 会把 判 定 任务的栈打穿（这条路径只在在线+告警+提示符超时时才走）。
+             * 降成 LOG_D，需要看时把 LOG_MIN_LEVEL 调到 DEBUG 即可。 */
+            LOG_D("no '>' prompt");
             return APP_ERR_TIMEOUT;
         }
     }
@@ -357,7 +361,10 @@ void esp_poll(void)
     uint8_t  buf[64];
     uint32_t got;
     uint32_t evt;
-    char     cmd[96];
+    /* 静态：esp_poll 在 net_poll 的调用链里，而 net_poll 栈上已有 rx[160]，
+     * 再加 96 字节命令行 + LOG 的 500 多字节，NET 的 960B 栈放不下。
+     * esp_poll 只在 NET 任务里被调用，不会有并发。 */
+    static char cmd[96];
 
     if (s_st == ESP_ST_DOWN) {
         return;
