@@ -100,7 +100,7 @@ def main():
         "PB0 KEY1      PB1 KEY2",
         "PC13 心跳灯   PB5 告警灯",
         "PA2 USART2_TX PA3 USART2_RX",
-        "PB13 ESP_CH_PD  PB12 ESP_RST",
+        "PB12/PB13 备用(原ESP控制，现悬空)",
         "PA5 SCK  PA6 MISO",
         "PA7 保留 PA4 保留",
         "PA9 USART1_TX PA10 USART1_RX",
@@ -111,8 +111,8 @@ def main():
         "3V3 ←3.3V_B（独立 LDO）  GND→GND",
         "TX →PA3（MCU 的 RX）",
         "RX →PA2（MCU 的 TX）",
-        "CH_PD←PB13，并 10k 上拉",
-        "RST  ←PB12，并 10k 上拉",
+        "CH_PD/EN →3.3V_B（直接接 3.3V 使能）",
+        "RST →3.3V_B（直接接 3.3V）",
         "GPIO0→10k 上拉（高=运行）",
         "GPIO2→悬空",
     ], C_NET)
@@ -130,7 +130,6 @@ def main():
     link(d, led[0] + led[2], mcu[0], ly[0], "PC13/PB5")
 
     link(d, mcu[0] + mcu[2], esp[0], ey[1], "PA3/PA2")
-    link(d, mcu[0] + mcu[2], esp[0], ey[3], "PB13/PB12")
     link(d, mcu[0] + mcu[2], ttl[0], tly[0], "PA10/PA9")
 
     pwr, _ = panel(d, 24, 680, 1452, "电源：两路独立 3.3V，绝不共用", [

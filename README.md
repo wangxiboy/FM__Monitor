@@ -104,7 +104,7 @@ cd FM_Monitor
 | TEA5767 | PB6(SCL) / PB7(SDA) | 硬件 I²C1，7 位地址 0x60，模块自带 4.7k 上拉 |
 | OLED | PB8(SCL) / PB9(SDA) | **软件** I²C，地址 0x3C。刻意不复用 I²C1，见下方说明 |
 | ESP-01S | PA2→ESP RX / PA3←ESP TX | USART2，115200（老固件 9600 会自动重试） |
-| ESP-01S 控制 | PB12→RST，PB13→CH_PD | 都由 MCU 控制，可硬复位 |
+| ESP-01S 使能/复位 | CH_PD/EN → 3V3、RST → 3V3 | 直接接 3.3V_B 即可；PB12/PB13 保留为可选控制（代码上电即拉高，悬空无影响） |
 | MicroSD | — | **本项目不使用**（`FM_ENABLE_SD=0`） |
 | 音频（可选） | PA1 | ADC1_IN1，8kHz |
 | 按键 | PB0 / PB1 | 内部上拉，按下为低 |
@@ -114,8 +114,8 @@ cd FM_Monitor
 
 
 TEA5767  SCL/SDA → PB6/PB7      OLED  SCL/SDA → PB8/PB9
-ESP-01S  TX → PA3  RX → PA2     CH_PD → PB13 + 10k 上拉
-         RST → PB12 + 10k 上拉  GPIO0 → 10k 上拉（高=运行）
+ESP-01S  TX → PA3  RX → PA2     CH_PD → 3V3_B
+         RST → 3V3_B            GPIO0 → 10k 上拉（高=运行）
 调试口   TTL-TX → PA10   TTL-RX → PA9（必须共地）
 按键     PB0/PB1 → GND        灯  PC13 / PB5 → 330Ω
 
@@ -125,7 +125,7 @@ ESP-01S  TX → PA3  RX → PA2     CH_PD → PB13 + 10k 上拉
 
 1. **ESP-01S 必须单独供电。** 8 针模块峰值 300mA，最小系统板上的 AMS1117 带不动，会周期性重启
    （表现：日志里反复 `ESP silent`）。给它一路独立 3.3V LDO + 470µF 电解 + 100nF。
-   `CH_PD` 必须拉高；`GPIO0` 悬空或拉高才是运行模式（拉低进下载模式）。
+   `CH_PD` 必须拉高（直接接 3.3V_B 即可；也可以接 PB13，代码上电会拉高）；`GPIO0` 悬空或拉高才是运行模式（拉低进下载模式）。
 2. **天线。** FM 波长约 3m，理想是 1/4 波长 ≈ 75cm。用 10cm 短线"收不到台"不是芯片坏了。
    天线竖直、架高、远离电源适配器。
 3. **OLED 为什么不和 TEA5767 共用 I²C1。** 刷一屏要搬 1KB 显存，占住总线 8~10ms，

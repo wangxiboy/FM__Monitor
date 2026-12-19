@@ -82,8 +82,8 @@
 #define FM_PIN_I2C_SDA          7u      /* PB7  I2C1 SDA → TEA5767        */
 #define FM_PIN_OLED_SCL         8u      /* PB8  软件 I2C → OLED           */
 #define FM_PIN_OLED_SDA         9u      /* PB9  软件 I2C → OLED           */
-#define FM_PIN_ESP_RST          12u     /* PB12 → ESP8266 RST（低复位）    */
-#define FM_PIN_ESP_CHPD         13u     /* PB13 → ESP8266 CH_PD（高使能）  */
+#define FM_PIN_ESP_RST          12u     /* PB12 → ESP8266 RST（可选：RST 直接接 3V3 也可） */
+#define FM_PIN_ESP_CHPD         13u     /* PB13 → ESP8266 CH_PD（可选：CH_PD 直接接 3V3 也可） */
 #define FM_PIN_SD_CS            4u      /* PA4  SD 片选                   */
 #define FM_PIN_ADC_AUDIO        1u      /* PA1  ADC1_IN1 音频输入         */
 
