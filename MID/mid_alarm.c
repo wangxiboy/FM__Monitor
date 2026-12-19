@@ -22,6 +22,7 @@ static uint8_t  s_hit[FM_POINTS];
 static uint8_t  s_state[FM_POINTS];
 static uint8_t  s_miss[FM_POINTS];
 static uint16_t s_seq;
+static uint8_t  s_threshold = FM_ALARM_THRESHOLD;
 static uint16_t s_active_cnt;
 
 static inline int idx_of(uint16_t f10)
@@ -39,6 +40,7 @@ int alarm_init(void)
     memset(s_miss, 0, sizeof(s_miss));
     s_seq = 0u;
     s_active_cnt = 0u;
+    s_threshold = FM_ALARM_THRESHOLD;
     return APP_OK;
 }
 
@@ -52,6 +54,11 @@ uint8_t alarm_state_at(uint16_t f10)
 {
     int i = idx_of(f10);
     return (i < 0) ? (uint8_t)ALARM_ST_IDLE : s_state[i];
+}
+
+void alarm_set_threshold(uint8_t thr)
+{
+    s_threshold = (uint8_t)((thr < 1u) ? 1u : ((thr > 15u) ? 15u : thr));
 }
 
 uint16_t alarm_next_seq(void)
@@ -101,7 +108,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
 
     switch (s_state[i]) {
     case ALARM_ST_IDLE:
-        if (score >= FM_ALARM_THRESHOLD) {
+        if (score >= s_threshold) {
             s_hit[i]   = 1u;
             s_miss[i]  = 0u;
             s_state[i] = ALARM_ST_SUSPECT;
@@ -111,7 +118,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
         break;
 
     case ALARM_ST_SUSPECT:
-        if (score >= FM_ALARM_THRESHOLD) {
+        if (score >= s_threshold) {
             s_miss[i] = 0u;
             if (s_hit[i] < 255u) {
                 s_hit[i]++;
@@ -132,7 +139,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
         break;
 
     case ALARM_ST_ALARM:
-        if (score >= FM_ALARM_THRESHOLD) {
+        if (score >= s_threshold) {
             s_miss[i] = 0u;
             if (s_hit[i] < 255u) {
                 s_hit[i]++;
@@ -153,7 +160,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
         break;
 
     case ALARM_ST_CLOSED:
-        if (score >= FM_ALARM_THRESHOLD) {
+        if (score >= s_threshold) {
             if (s_hit[i] < 255u) {
                 s_hit[i]++;
             }

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * mid_scan.c —— 全频段扫描实现
  * ============================================================================
  * 双缓冲 + 临界区内翻转指针：扫描任务永远写"自己那块"，判定任务读"上一块"，
@@ -47,7 +47,11 @@ int mid_scan_init(void)
 
 uint8_t mid_scan_noise_floor(const spectrum_t *s)
 {
-    uint8_t  tmp[FM_POINTS];
+    /* 注意：这个 206 字节的临时数组如果放在栈上，AC6 (-O1) 会把它内联进
+     * mid_scan_run 的栈帧，让 ScanTask 的调用链一下子多 200 多字节；
+     * ScanTask 的栈只有 176 字(704B)，再加一条 LOG_W 就溢出。
+     * 本函数只有 ScanTask 调用，不会有并发，所以放静态区。 */
+    static uint8_t tmp[FM_POINTS];
     uint16_t i, j;
     uint8_t  v;
 

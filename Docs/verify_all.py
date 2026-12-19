@@ -118,6 +118,22 @@ print("    解析 %d 条 / 处理 %d 条" % (len(parsed), len(handled)))
 
 print()
 print("=" * 62)
+print("3.5) 固件解析动词 vs 上位机下发动词")
+print("=" * 62)
+_fw_verbs = set(re.findall(r'strncmp\(p, "([A-Z]+)[",]', read("MID/mid_proto.c")))
+_pc = read("HOST/pc_monitor/server.py") + read("HOST/pc_monitor/ui.py")
+_pc_verbs = set(re.findall(r'(?:send_cmd|send)\("([A-Z]+)"', _pc))
+_missing = sorted(_pc_verbs - _fw_verbs)
+check("固件解析动词覆盖上位机全部命令",
+      not _missing, "固件缺: %s" % _missing)
+print("    固件 %d 个 / 上位机 %d 个" % (len(_fw_verbs), len(_pc_verbs)))
+
+check("上电从 Flash 恢复工作模式", "db_mode_get()" in read("Core/Src/app_tasks.c"))
+check("THR 同步到告警状态机",
+      "alarm_set_threshold" in read("MID/mid_judge.c"))
+
+print()
+print("=" * 62)
 print("4) 串口命令与上位机")
 print("=" * 62)
 con = read("Core/Src/app_console.c")

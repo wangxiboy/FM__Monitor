@@ -1,4 +1,4 @@
-﻿/*
+/*
  * bsp_tea5767.c —— TEA5767 驱动实现
  * ============================================================================
  * 三个容易写错的地方，这里都处理了：
@@ -123,7 +123,7 @@ int tea5767_tune(uint16_t f10)
     return APP_OK;
 #else
     if (hw_i2c_write(FM_TEA5767_ADDR, regs, 5u) != 0) {
-        LOG_W("tune %u failed, recovering bus", f10);
+        LOG_D("tune %u failed, recovering bus", f10);
         hw_i2c_recover();
         if (hw_i2c_write(FM_TEA5767_ADDR, regs, 5u) != 0) {
             return APP_ERR_IO;
@@ -195,6 +195,7 @@ int tea5767_measure_khz(uint32_t f_khz, uint8_t *level)
     }
     if (tea5767_tune_khz(f_khz) != APP_OK) {
         *level = 0u;
+        os_delay_ms(FM_DWELL_MS);   /* 同上，失败也要让出 CPU */
         return APP_ERR_IO;
     }
     os_delay_ms(FM_DWELL_MS);
@@ -301,6 +302,9 @@ int tea5767_measure(uint16_t f10, uint8_t *level)
 
     if (tea5767_tune(f10) != APP_OK) {
         *level = 0u;
+        /* 必须让出 CPU：扫描任务优先级最高，失败路径若只忙等 I2C 超时，
+         * 低优先级的 MonTask 拿不到 CPU，看门狗 2s 就会复位整机。 */
+        os_delay_ms(FM_DWELL_MS);
         return APP_ERR_IO;
     }
     /* 等 AGC 稳定。这个 20ms 是实测出来的：更短读数明显偏低且抖。 */

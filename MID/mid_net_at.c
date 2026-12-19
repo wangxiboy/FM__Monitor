@@ -1,4 +1,4 @@
-﻿/*
+/*
  * mid_net_at.c —— 上报节拍
  * ============================================================================
  * 三路数据：
@@ -29,6 +29,7 @@ int net_send_alarm(const alarm_t *a) { (void)a; return APP_ERR_UNSUP; }
 int net_send_spec(const spectrum_t *s) { (void)s; return APP_ERR_UNSUP; }
 void net_request_spec(void) { }
 int net_sync_time(void) { return APP_ERR_UNSUP; }
+int net_send_text(const char *line) { (void)line; return APP_ERR_UNSUP; }
 void net_set_cmd_cb(net_cmd_cb_t cb) { (void)cb; }
 void net_stat(net_stat_t *out) { if (out) { memset(out, 0, sizeof(*out)); } }
 
@@ -54,7 +55,7 @@ static net_stat_t s_stat;
 
 /* TXT 行队列：深度 12 × 64B，够一次 CAND 表的前几行；满了就丢并计数 */
 #define NET_TXT_LEN   64u
-#define NET_TXT_Q     12u
+#define NET_TXT_Q     20u
 typedef struct { char s[NET_TXT_LEN]; } net_txt_t;
 static os_queue_t s_txt_q;
 
@@ -77,7 +78,10 @@ static int send_frame(char *buf, uint16_t len)
 
 static int send_hb(void)
 {
-    char buf[PROTO_MAX_LEN];
+    /* 静态：send_hb 会被内联进 net_poll，这 320 字节缓冲会一直挂在
+     * net_poll 的栈帧里（和 esp_poll 的 LOG 叠加后超过 NET 的任务栈）。
+     * 只在 NET 任务里调用，不会有并发。 */
+    static char buf[PROTO_MAX_LEN];
     uint16_t n = proto_pack_hb(buf, sizeof(buf), s_seq++);
     return send_frame(buf, n);
 }
@@ -227,7 +231,10 @@ int net_sync_time(void)
 /* 解析下行：DATA 或 CMD 帧 */
 static void handle_rx(const uint8_t *p, uint16_t n)
 {
-    char line[PROTO_MAX_LEN];
+    /* 静态：handle_rx 会被内联进 net_poll，这 320 字节行缓冲会把 net_poll 的
+     * 栈帧顶到 556 字节（再加 esp_poll 和 LOG 就超过 NET 的 960B 栈）。
+     * 只在 NET 任务里调用，不会有并发。 */
+    static char line[PROTO_MAX_LEN];
     cmd_t cmd;
 
     if (n >= sizeof(line)) {
@@ -266,14 +273,18 @@ int net_send_text(const char *line)
 /* 把排队的文本行按 TXT 帧发出去（在 net_poll 里调用） */
 static void flush_text(void)
 {
-    net_txt_t item;
-    char      buf[PROTO_MAX_LEN];
+    /* 同上：这两个缓冲会被内联进 net_poll 的栈帧，放静态区。
+     * 只在 NET 任务里调用，不会有并发。 */
+    static net_txt_t item;
+    static char      buf[PROTO_MAX_LEN];
     uint16_t  n;
 
     while (os_queue_get(s_txt_q, &item, 0u) == 0) {
         n = proto_pack_text(buf, sizeof(buf), item.s, s_seq++);
         if (send_frame(buf, n) != APP_OK) {
-            break;                      /* 发不出去就留着，下一拍再来 */
+            /* 取出来的那一行要放回去，否则就丢了 */
+            (void)os_queue_put(s_txt_q, &item, 0u);
+            break;
         }
     }
 }

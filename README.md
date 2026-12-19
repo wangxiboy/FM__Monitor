@@ -1,4 +1,4 @@
-﻿# FM_Monitor —— 城市小功率 FM 黑电台智能监测节点
+# FM_Monitor —— 城市小功率 FM 黑电台智能监测节点
 
 > 通信 2024 级「嵌入式设计」课程设计 · 选题 C
 > 主控 STM32F103C8T6 ｜ 接收 TEA5767 ｜ 联网 ESP-01S（ESP8266）｜ RTOS FreeRTOS 10.5.1
@@ -13,15 +13,16 @@
 | 项目 | 状态 |
 |---|---|
 | 编译 | ✅ GCC 7.3.1 (arm-none-eabi) 零 error 零 warning；Keil 工程已生成 |
-| Flash 占用 | 37.4 KB / 56 KB（65%），其中 .text 31.7KB / .rodata 5.4KB |
-| RAM 占用 | 16160 B / 20 KB（78.9%）：.data+.bss 12.6KB + 主栈 2KB + newlib 堆 0.5KB |
+| Flash 占用 | 43384 B / 56 KB（75.7%），其中 .text 36.2KB / .rodata 6.8KB |
+| RAM 占用 | 20040 B / 20 KB（97.9%）：.data+.bss 17.1KB + 主栈 2KB + newlib 堆 0.5KB（FreeRTOS 堆 9.5KB，任务栈都从这里出） |
 | 分层检查 | ✅ python Docs/check_layers.py 全项通过（无越层、无 malloc、栈预算够） |
 | 已实现 | 全频段扫描、噪声底、六级判定、告警状态机、白名单 Flash A/B 双页、环形日志、ESP8266 AT 状态机 + 上报、OLED、按键、串口命令行、FreeRTOS 六任务 |
 | 看门狗 | ✅ 独立看门狗已启用（2s 超时，MonTask 每秒喂），可用 `FM_ENABLE_WDG 0` 关掉调试 |
 | 未实现（预留接口） | SD 卡 + FatFs 音频取证（`FM_ENABLE_SD/AUDIO` 已留开关与桩）、多点协同、IF 频偏判据的阈值标定（`FM_USE_IF_FINGERPRINT` 默认 0） |
 
 > 结论：**主链路（扫描 → 判定 → 上报）已经完整**，插上板子就能跑。
-> 音频取证与 SD 卡是可选加分项，接口留好了，接上不会影响主体。
+> SD 卡/音频取证本项目**不使用**（`FM_ENABLE_SD=0`、`FM_ENABLE_AUDIO=0`），
+> 驱动与扇区读写代码保留在 `BSP/bsp_sdcard.c` 里，但完全不参与运行。
 
 
 
@@ -104,7 +105,7 @@ cd FM_Monitor
 | OLED | PB8(SCL) / PB9(SDA) | **软件** I²C，地址 0x3C。刻意不复用 I²C1，见下方说明 |
 | ESP-01S | PA2→ESP RX / PA3←ESP TX | USART2，115200（老固件 9600 会自动重试） |
 | ESP-01S 控制 | PB12→RST，PB13→CH_PD | 都由 MCU 控制，可硬复位 |
-| MicroSD（可选） | PA5/PA6/PA7 + PA4(CS) | SPI1，软件片选 |
+| MicroSD | — | **本项目不使用**（`FM_ENABLE_SD=0`） |
 | 音频（可选） | PA1 | ADC1_IN1，8kHz |
 | 按键 | PB0 / PB1 | 内部上拉，按下为低 |
 | 指示灯 | PC13（心跳）/ PB5（告警） | PC13 低电平点亮 |
@@ -115,7 +116,6 @@ cd FM_Monitor
 TEA5767  SCL/SDA → PB6/PB7      OLED  SCL/SDA → PB8/PB9
 ESP-01S  TX → PA3  RX → PA2     CH_PD → PB13 + 10k 上拉
          RST → PB12 + 10k 上拉  GPIO0 → 10k 上拉（高=运行）
-SD       SCK/MISO/MOSI/CS → PA5/PA6/PA7/PA4
 调试口   TTL-TX → PA10   TTL-RX → PA9（必须共地）
 按键     PB0/PB1 → GND        灯  PC13 / PB5 → 330Ω
 
@@ -436,4 +436,15 @@ $CMD,TIME,1733558400*CRC   对时（server.py 在节点接入时自动发一次�
 CRC 用 `HOST/pc_monitor/proto.py` 里的实现，固件里是 `bsp_crc16()`，两边用同一组测试向量验证过。
 
 ---
+
+### 5.4 上位机把什么落盘
+
+`python ui.py` / `python server.py` 会在 `HOST/pc_monitor/data/` 下写两个 CSV：
+
+| 文件 | 内容 | 用途 |
+|---|---|---|
+| `frames.csv` | 每帧一行：`wall_time,devid,seq,ts,type,summary` | 事件流水（HB / SPEC / EVT / TXT） |
+| `spectrum.csv` | **每轮频谱一行**：`wall_time,ts,floor` + 206 个频点电平，列名 `87.5MHz`…`108.0MHz` | 对应任务书"记录节目频道电平"，Excel 直接画曲线 |
+
+两个文件都追加写，不覆盖历史。`data/` 已在 `.gitignore` 里，不进仓库。
 

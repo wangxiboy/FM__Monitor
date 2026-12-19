@@ -69,6 +69,18 @@ class FrameStore:
                 self.csv_writer.writerow(
                     ["wall_time", "devid", "seq", "ts", "type", "summary"])
 
+            # 任务书要求"记录节目频道电平"：每轮频谱另存一份完整 206 点
+            self.spec_csv = None
+            self.spec_writer = None
+            spath = os.path.join(csv_dir, "spectrum.csv")
+            self.spec_new = not os.path.exists(spath)
+            self.spec_csv = open(spath, "a", newline="", encoding="utf-8")
+            self.spec_writer = csv.writer(self.spec_csv)
+            if self.spec_new:
+                self.spec_writer.writerow(
+                    ["wall_time", "ts", "floor"] +
+                    ["%.1fMHz" % (87.5 + i * 0.1) for i in range(206)])
+
     def on_frame(self, f: dict):
         with self.lock:
             self.stats["frames"] += 1
@@ -81,6 +93,7 @@ class FrameStore:
                     self.spectrum = {"ts": f["ts"], "vals": vals, "floor": floor,
                                      "when": time.time()}
                     summary = "floor=%d pts=%d" % (floor, len(vals))
+                    self.write_spectrum_csv(f["ts"], floor, vals)
                 except Exception as exc:                    # noqa: BLE001
                     summary = "parse error: %s" % exc
             elif f["type"] == "EVT":
@@ -118,6 +131,23 @@ class FrameStore:
         """节点回传的 TXT 行（STATUS / CAND / LIST 的回复）。"""
         with self.lock:
             return list(self.lines)
+
+    def write_spectrum_csv(self, ts, floor, vals):
+        """把一整轮 206 点电平追加进 spectrum.csv。"""
+        if self.spec_writer is None:
+            return
+        try:
+            # 帧里可能被抽稀（103 点），按比例还原到 206，方便 Excel 直接看
+            n = len(vals)
+            if n == 206:
+                row = list(vals)
+            else:
+                row = [int(vals[min(n - 1, (i * n) // 206)]) for i in range(206)]
+            self.spec_writer.writerow(
+                [time.strftime("%Y-%m-%d %H:%M:%S"), ts, floor] + row)
+            self.spec_csv.flush()
+        except Exception:                                   # noqa: BLE001
+            pass
 
     def snapshot(self):
         with self.lock:
@@ -242,7 +272,11 @@ def fake_feed(store: FrameStore, stop: threading.Event):
 # ============================================================ 控制台
 HELP = """命令:
   scan | thr <1-15> | period <10-3600> | wladd <f> [lo] [hi] | wldel <f>
-  report | time | cand [pct] | status | help | quit"""
+  report | time | cand [pct] | status | list | build | commit [pct]
+  wsave | wlclear | help | quit
+
+  建库流程: build（进入建库期）→ 等若干轮 → cand 看候选 → commit 60（提交并转监测）
+  注意: 节点的 STATUS/CAND/LIST 回复以 TXT 帧返回，直接打印在下面"""
 
 
 def console(server: NodeServer, store: FrameStore):
@@ -272,6 +306,9 @@ def console(server: NodeServer, store: FrameStore):
                 a = alarms[-1]
                 print("最近告警  : %.1f MHz score=%d (%s)"
                       % (a["freq"] / 10.0, a["score"], a["why"]))
+            # 顺便向节点要一份运行状态（TXT 帧回显）
+            n = server.send_cmd("STATUS")
+            print("已请求节点状态 ->%d 个节点，稍等 1~2 秒看下面回传" % n)
             continue
 
         verb = cmd.upper()
@@ -289,14 +326,26 @@ def console(server: NodeServer, store: FrameStore):
         elif cmd == "cand":
             server.send_cmd("CAND", *args)
             print("已请求候选表，等 1~2 秒看节点回传")
-        elif cmd == "status":
-            server.send_cmd("STATUS")
-            print("已请求状态，等 1~2 秒看节点回传")
         elif cmd == "report":
             n = server.send_cmd("REPORT")
         elif cmd == "time":
             n = server.send_cmd("TIME", int(time.time()))
             print("已对时: %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        elif cmd == "build":
+            n = server.send_cmd("BUILD")
+            print("已进入建库期（关告警、清统计）")
+        elif cmd == "commit":
+            n = server.send_cmd("COMMIT", *(args or ["60"]))
+            print("已提交候选 -> 白名单 -> 监测模式")
+        elif cmd == "wsave":
+            n = server.send_cmd("WSAVE")
+            print("已请求保存白名单到 Flash")
+        elif cmd == "wlclear":
+            n = server.send_cmd("WLCLEAR")
+            print("已清空白名单")
+        elif cmd == "list":
+            n = server.send_cmd("LIST")
+            print("已请求白名单，稍等 1~2 秒看节点回传")
         else:
             print(HELP, "未知命令:", verb)
             continue

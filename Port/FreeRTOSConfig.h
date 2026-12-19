@@ -1,4 +1,4 @@
-/*
+﻿/*
  * FreeRTOSConfig.h —— FreeRTOS V10.5.1 / Cortex-M3 / GCC(arm-none-eabi)
  * 目标：STM32F103C8T6 @72MHz，20KB SRAM，尽量省 RAM。
  *
@@ -38,7 +38,7 @@ extern uint32_t SystemCoreClock;
 /* ---------------- 内存 ---------------- */
 #define configSUPPORT_STATIC_ALLOCATION         0
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
-#define configTOTAL_HEAP_SIZE                   ( ( size_t ) ( 7168 ) )
+#define configTOTAL_HEAP_SIZE                   ( ( size_t ) ( 9728 ) )   /* 任务栈加大（UI 320字）后的折中：8192->9216->9728，防止 20KB RAM 溢出 */
 #define configAPPLICATION_ALLOCATED_HEAP        0
 #define configSTACK_DEPTH_TYPE                  uint16_t
 

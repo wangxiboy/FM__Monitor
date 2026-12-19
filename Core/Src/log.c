@@ -38,26 +38,37 @@ void log_putc(char c)
 
 void log_printf(char lvl, const char *tag, const char *fmt, ...)
 {
-    char body[FM_LOG_LINE_MAX];
+    /* 只用一个行缓冲：先写时间戳/级别/模块前缀，再把正文直接格式化到后半段。
+     * 原来的写法有 body[128] + line[160] 两个数组，整个 log 调用链的栈深是
+     * 336(log_printf) + 16(fmt_snprintf) + 168(fmt_vsnprintf) + 108(emit_number)
+     * = 628 字节，把 UI/AUDIO 这类小栈任务直接打穿。改成一个缓冲后省 ~130B。 */
     char line[FM_LOG_LINE_MAX + 32u];
     va_list ap;
     uint32_t ms = os_millis();
-    size_t len;
+    size_t n;
+    size_t rem;
+    size_t m;
 
-    va_start(ap, fmt);
-    (void)fmt_vsnprintf(body, sizeof(body), fmt, ap);
-    va_end(ap);
-
-    len = fmt_snprintf(line, sizeof(line), "[%5lu.%03lu] %c/%-5s %s\r\n",
-                       (unsigned long)(ms / 1000u),
-                       (unsigned long)(ms % 1000u),
-                       lvl,
-                       (tag && tag[0]) ? tag : "-",
-                       body);
-    if (len > sizeof(line)) {
-        len = sizeof(line);
+    n = fmt_snprintf(line, sizeof(line), "[%5lu.%03lu] %c/%-5s ",
+                     (unsigned long)(ms / 1000u),
+                     (unsigned long)(ms % 1000u),
+                     lvl,
+                     (tag && tag[0]) ? tag : "-");
+    if (n > (sizeof(line) - 3u)) {
+        n = sizeof(line) - 3u;          /* 至少给正文、\r、\n 留 3 个字节 */
     }
-    log_write(line, (uint32_t)len);
+    rem = sizeof(line) - n - 2u;        /* 预留 \r \n 和结尾 0 */
+    va_start(ap, fmt);
+    m = fmt_vsnprintf(line + n, rem, fmt, ap);
+    va_end(ap);
+    if (m > (rem - 1u)) {
+        m = rem - 1u;                   /* 截断时缓冲区里只有 rem-1 个有效字符 */
+    }
+    n += m;
+    line[n++] = '\r';
+    line[n++] = '\n';
+    line[n] = '\0';
+    log_write(line, (uint32_t)n);
 }
 
 void log_hexdump(const char *tag, const void *data, uint32_t len)
