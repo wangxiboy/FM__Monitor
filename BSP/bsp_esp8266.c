@@ -56,6 +56,7 @@ static uint8_t     s_ipd[ESP_IPD_MAX];
 static uint16_t    s_ipd_len;
 static uint16_t    s_ipd_want;          /* >0 表示正在按长度收 +IPD 正文 */
 static uint8_t     s_ipd_ready;
+static uint8_t     s_send_ok;           /* 收到 "SEND OK"（esp_send 同步等待用） */
 
 static esp_stat_t  s_stat;
 
@@ -126,8 +127,17 @@ static void esp_on_line(const char *line)
     if (line_has(line, "wifi got ip")) {
         s_evt |= EV_GOT_IP;
     }
-    if (line_has(line, "ready") || line_has(line, "ok")) {
-        s_evt |= EV_OK | EV_READY;
+    if (line_has(line, "ready")) {
+        /* 只有模块上电报的 "ready" 才算重启标志，不能和 "OK" 混用：
+         * "SEND OK" 也含 ok，之前把它当 EV_READY 会让 ONLINE 态每发一帧
+         * 就误判"模块重启"并重连（TXT 一行隔 5 秒才到就是这么来的）。 */
+        s_evt |= EV_READY;
+    }
+    if (line_has(line, "ok")) {
+        s_evt |= EV_OK;
+    }
+    if (line_has(line, "send ok")) {
+        s_send_ok = 1u;
     }
     if (line_has(line, "connect")) {
         s_evt |= EV_CONNECT;
@@ -240,6 +250,7 @@ int esp_init(void)
     s_ipd_len   = 0u;
     s_ipd_want  = 0u;
     s_ipd_ready = 0u;
+    s_send_ok   = 0u;
     s_baud      = FM_ESP_BAUD;
     s_evt       = 0u;
     s_last_rx   = os_millis();
@@ -333,6 +344,7 @@ int esp_send(const uint8_t *p, uint16_t n)
     return APP_OK;
 #else
     len = fmt_snprintf(head, sizeof(head), "AT+CIPSEND=%u\r\n", n);
+    s_send_ok = 0u;
     send_at(head);
 
     /* 等 '>' 提示符，短超时；拿不到就放弃这一帧，交给上层补传 */
@@ -370,6 +382,26 @@ int esp_send(const uint8_t *p, uint16_t n)
     }
     (void)hw_uart_write(HW_UART_WIFI, p, n);
     s_stat.tx_frames++;
+
+    /* 等模块回 "SEND OK" 再返回：不等的话下一帧的 CIPSEND 会撞上模块正在
+     * 发上一帧，被回 busy/ERROR，表现为 TXT 帧丢失、顺序乱。 */
+    {
+        uint32_t t = os_millis();
+        uint8_t  c;
+        while (!s_send_ok && (os_millis() - t) < 1200u) {
+            if (hw_uart_read(HW_UART_WIFI, &c, 1u) == 1u) {
+                feed_bytes(&c, 1u);
+            } else {
+                os_delay_ms(2);
+            }
+        }
+        if (!s_send_ok) {
+            s_stat.errors++;
+            LOG_D("no SEND OK");
+            return APP_ERR_TIMEOUT;
+        }
+    }
+    s_last_tx_ok = os_millis();
     (void)len;
     return APP_OK;
 #endif
