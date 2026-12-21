@@ -495,20 +495,44 @@ static int swi2c_write_byte(uint8_t b)
     return ack;
 }
 
+/* 总线被从机拉死/传输中途 NACK 时的恢复：释放 SDA，打 9 个 SCL 把从机
+ * 里没发完的字节挤出去，再补一个 STOP。和硬件 I2C1 的 hw_i2c_recover 思路一致。 */
+static void swi2c_bus_reset(void)
+{
+    uint8_t i;
+
+    GPIO_SetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SDA));
+    for (i = 0u; i < 9u; i++) {
+        GPIO_ResetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SCL));
+        swi2c_delay();
+        GPIO_SetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SCL));
+        swi2c_delay();
+    }
+    GPIO_ResetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SDA));
+    swi2c_delay();
+    GPIO_SetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SCL));
+    swi2c_delay();
+    GPIO_SetBits(GPIOB, (uint16_t)(1u << FM_PIN_OLED_SDA));
+    swi2c_delay();
+}
+
 static int swi2c_send(uint8_t addr7, uint8_t ctrl, const uint8_t *p, uint16_t n)
 {
     swi2c_start();
     if (swi2c_write_byte((uint8_t)(addr7 << 1)) != 0) {
         swi2c_stop();
+        swi2c_bus_reset();
         return -1;
     }
     if (swi2c_write_byte(ctrl) != 0) {
         swi2c_stop();
+        swi2c_bus_reset();
         return -2;
     }
     while (n--) {
         if (swi2c_write_byte(*p++) != 0) {
             swi2c_stop();
+            swi2c_bus_reset();
             return -3;
         }
     }
