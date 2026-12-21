@@ -38,7 +38,7 @@
 #define FM_POINTS               (FM_FREQ_MAX - FM_FREQ_MIN + 1u)  /* 206 */
 #define FM_DWELL_MS             20u     /* 每点驻留，等 AGC 稳定         */
 #define FM_SAMPLES_PER_POINT    3u      /* 每点读 3 次取中值             */
-#define FM_SCAN_PERIOD_S        300u    /* 全频段扫描周期 5 min          */
+#define FM_SCAN_PERIOD_S        30u     /* 全频段扫描周期（默认 30s；单轮约 4.5s）*/
 #define FM_FAST_PERIOD_S        60u     /* 告警频段加密巡检 1 min        */
 #define FM_FINE_STEP_KHZ        25u     /* 可疑点微调复扫步进            */
 #define FM_FINE_SPAN_KHZ        100u    /* 可疑点复扫半宽 ±100 kHz        */

@@ -202,7 +202,7 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 | `SCAN` | 立即扫一轮 |
 | `DUMP` | 把最近一轮频谱打成 CSV（贴 Excel 就能画图） |
 | `THR 6` | 改判定门限（1~15） |
-| `PERIOD 300` | 改扫描周期（秒） |
+| `PERIOD 30` | 改扫描周期（秒；**默认 30s**，单轮扫描约 4.5s） |
 | `WL` | 列出白名单 |
 | `WL ADD 981 5 15` | 新增 98.1MHz，场强区间 5~15 |
 | `WL DEL 981` | 删除 |
