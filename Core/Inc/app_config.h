@@ -55,6 +55,10 @@
 #define FM_WLB_MIN_ROUNDS       6u      /* 建库：少于 6 轮不许提交        */
 #define FM_NIGHT_START_H        0u      /* 夜间时段起 00:00              */
 #define FM_NIGHT_END_H          5u      /* 夜间时段止 05:00              */
+/* 上位机发的是 UTC Unix 时间；本地时区 = UTC+8。
+ * 之前的 mid_time_hour() 直接用 UTC 小时，导致北京时间中午 12 点被算成
+ * 凌晨 4 点（候选表 day=0 night=1 就是这么来的）。 */
+#define FM_TZ_OFFSET_H          8u
 
 /* ------------------------------------------------------------ 容量 */
 #define FM_WL_MAX               40u     /* 白名单最多 40 条 × 16B = 640B */
