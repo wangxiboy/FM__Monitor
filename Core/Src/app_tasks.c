@@ -356,6 +356,9 @@ static void handle_cmd(const cmd_t *c)
     case CMD_SET_PERIOD:
         mid_scan_set_period(c->arg16);
         LOG_I("scan period -> %u s", c->arg16);
+        /* 扫描任务此刻可能还在按旧的周期（比如 300s）阻塞等待，
+         * 立刻唤醒它扫一轮；下一轮起就按新周期走了。 */
+        app_request_scan();
         break;
     case CMD_WL_ADD: {
         uint8_t lo = (uint8_t)((c->arg8 >> 4) & 0x0Fu);
