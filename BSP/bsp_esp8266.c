@@ -330,6 +330,10 @@ int esp_send(const uint8_t *p, uint16_t n)
              * 会把 判 定 任务的栈打穿（这条路径只在在线+告警+提示符超时时才走）。
              * 降成 LOG_D，需要看时把 LOG_MIN_LEVEL 调到 DEBUG 即可。 */
             LOG_D("no '>' prompt");
+            /* 等不到提示符说明链路/模块已经不在了（例如模块自己重启过）。
+             * 切回 BACKOFF，让状态机重新走 AT→CWJAP→CIPSTART；
+             * 否则会一直留在 ONLINE 里，每 30s 的 CIPSEND 全是 ERROR。 */
+            enter(ESP_ST_BACKOFF);
             return APP_ERR_TIMEOUT;
         }
     }
@@ -466,6 +470,11 @@ void esp_poll(void)
         if (evt & EV_CLOSED) {
             LOG_W("link closed by peer");
             enter(ESP_ST_BACKOFF);
+        } else if (evt & EV_READY) {
+            /* 收到 "ready"：模块自己重启过（wdt 复位/掉电）。它不会发 CLOSED，
+             * 必须自己重新走一遍 AT → CWJAP → CIPSTART，否则会一直卡在 ONLINE。 */
+            LOG_W("ESP rebooted (ready), reconnect");
+            enter(ESP_ST_RESET);
         } else {
             /* 静默死链：对端关机/拔网线不发 FIN，靠"90 秒无收也无发"判定 */
             uint32_t now = os_millis();
