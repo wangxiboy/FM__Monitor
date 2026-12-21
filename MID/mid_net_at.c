@@ -61,8 +61,12 @@ static os_queue_t s_txt_q;
 
 /* 告警待发队列：判定任务只把告警丢进来，由 NET 任务在 net_poll 里发。
  * 判定任务里直接调 esp_send 会和 NET 任务的 esp_poll 抢同一个 UART/状态机，
- * 实测 ALARM 的 EVT 帧就是这么发丢/发坏的（上位机 EVT=0、CRC 错 4）。 */
-static os_queue_t s_alarm_q;
+ * 实测 ALARM 的 EVT 帧就是这么发丢/发坏的（上位机 EVT=0、CRC 错 4）。
+ * 这里用静态小数组而不是 FreeRTOS 队列：运行时堆只剩 ~200B，
+ * 再建一个队列会 mem 失败；数组只占几十字节 .bss。 */
+#define NET_PEND_Q  4u
+static alarm_t s_pend[NET_PEND_Q];
+static uint8_t s_pend_n;
 
 /* ------------------------------------------------------------ 发送封装 */
 static int send_frame(char *buf, uint16_t len)
@@ -164,9 +168,7 @@ int net_init(void)
     if (s_txt_q == NULL) {
         s_txt_q = os_queue_create(sizeof(net_txt_t), NET_TXT_Q);
     }
-    if (s_alarm_q == NULL) {
-        s_alarm_q = os_queue_create(sizeof(alarm_t), FM_ALARM_Q_LEN);
-    }
+    s_pend_n = 0u;
     (void)esp_init();
     return APP_OK;
 }
@@ -196,6 +198,8 @@ void net_stat(net_stat_t *out)
 /* ------------------------------------------------------------ 上报接口 */
 int net_send_alarm(const alarm_t *a)
 {
+    uint32_t st;
+
     if (a == NULL) {
         return APP_ERR_PARAM;
     }
@@ -203,31 +207,46 @@ int net_send_alarm(const alarm_t *a)
      * 真正打包发送放到 NET 任务的 net_poll → flush_alarms 里做。
      * 之前 JUDGE 直接 esp_send 会和 NET 任务同时读写 USART2/状态机，
      * 实测导致 ALARM 的 EVT 帧丢失/CRC 错（上位机 EVT=0）。 */
-    if (s_alarm_q == NULL) {
-        cache_put(a);
-        return APP_ERR_IO;
+    st = os_enter_critical();
+    if (s_pend_n < NET_PEND_Q) {
+        s_pend[s_pend_n++] = *a;
+        os_exit_critical(st);
+        return APP_OK;
     }
-    if (os_queue_put(s_alarm_q, a, 0u) != 0) {
-        cache_put(a);          /* 队列满：兜底进断网缓存，避免丢告警 */
-        return APP_ERR_BUSY;
-    }
-    return APP_OK;
+    os_exit_critical(st);
+    cache_put(a);              /* 待发队列满：兜底进断网缓存，避免丢告警 */
+    return APP_ERR_BUSY;
 }
 
 /* 把待发告警队列在 NET 任务里逐条发出（每帧等 SEND OK 后再发下一条） */
 static void flush_alarms(void)
 {
-    static alarm_t  a;
-    static char     buf[PROTO_MAX_LEN];
+    static char buf[PROTO_MAX_LEN];
+    alarm_t  a;
     uint16_t n;
+    uint32_t st;
 
-    while (os_queue_get(s_alarm_q, &a, 0u) == 0) {
-        n = proto_pack_alarm(buf, sizeof(buf), &a, s_seq++);
-        if (send_frame(buf, n) != APP_OK) {
-            /* 发不出去：放回队尾，下一拍再试（时序保持单调） */
-            (void)os_queue_put(s_alarm_q, &a, 0u);
+    for (;;) {
+        st = os_enter_critical();
+        if (s_pend_n == 0u) {
+            os_exit_critical(st);
             break;
         }
+        a = s_pend[0];             /* 取出队头；期间新告警只会追加在队尾 */
+        os_exit_critical(st);
+
+        n = proto_pack_alarm(buf, sizeof(buf), &a, s_seq++);
+        if (send_frame(buf, n) != APP_OK) {
+            break;                  /* 发不出去：留在队头，下一拍再试 */
+        }
+
+        st = os_enter_critical();
+        if (s_pend_n > 1u) {
+            memmove(s_pend, s_pend + 1,
+                    (size_t)(s_pend_n - 1u) * sizeof(alarm_t));
+        }
+        s_pend_n--;
+        os_exit_critical(st);
     }
 }
 
