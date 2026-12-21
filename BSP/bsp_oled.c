@@ -99,20 +99,32 @@ void oled_clear(void)
 void oled_flush(void)
 {
     uint8_t page;
+    uint8_t retry;
 
     if (!s_ready) {
         return;
     }
     for (page = 0; page < OLED_PAGES; page++) {
-        (void)cmd((uint8_t)(0xB0u + page));      /* 设页地址 */
-        (void)cmd(0x00u);                        /* 列低 4 位 */
-        (void)cmd(0x10u);                        /* 列高 4 位 */
-        if (hw_swi2c_write(s_addr, s_fb[page], OLED_WIDTH) != 0) {
-            LOG_W("flush page %u failed", page);
+        uint8_t ok = 0u;
+
+        /* 一页写失败就重试一次（重新给页/列地址再整页写）：
+         * 线路接触/干扰导致的偶发 NACK 不该直接判死整个屏幕。 */
+        for (retry = 0u; retry < 2u && !ok; retry++) {
+            (void)cmd((uint8_t)(0xB0u + page));  /* 设页地址 */
+            (void)cmd(0x00u);                    /* 列低 4 位 */
+            (void)cmd(0x10u);                    /* 列高 4 位 */
+            ok = (hw_swi2c_write(s_addr, s_fb[page], OLED_WIDTH) == 0) ? 1u : 0u;
+        }
+        if (!ok) {
+            if (!s_fail_logged) {
+                LOG_W("flush page %u failed", page);
+                s_fail_logged = 1u;
+            }
             s_ready = 0u;
             return;
         }
     }
+    s_fail_logged = 0u;     /* 整屏都成功 → 复位“失败日志只打一次”的标志 */
 }
 
 void oled_pixel(uint8_t x, uint8_t y, int on)

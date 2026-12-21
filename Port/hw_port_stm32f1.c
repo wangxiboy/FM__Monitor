@@ -430,7 +430,10 @@ void hw_i2c_recover(void)
 /* ============================================================ 软件 I2C（OLED） */
 static void swi2c_delay(void)
 {
-    hw_delay_us(3);
+    /* 3us → 5us：杜邦线长、上拉偏弱时 3us 的上升沿时间不够，OLED 会
+     * 间歇性 NACK（日志表现为 flush page N failed，然后又 init ok）。
+     * 说明书的故障对照里也写了：花屏/读写不稳定 → 把 3us 改 5us。 */
+    hw_delay_us(5);
 }
 
 void hw_swi2c_init(void)
