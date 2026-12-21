@@ -523,6 +523,18 @@ int hw_swi2c_write_cmd(uint8_t addr7, const uint8_t *p, uint16_t n)
     return swi2c_send(addr7, 0x00, p, n);   /* 0x00 = 命令 */
 }
 
+void hw_swi2c_levels(uint8_t *scl_hi, uint8_t *sda_hi)
+{
+    if (scl_hi) {
+        *scl_hi = (GPIO_ReadInputDataBit(GPIOB,
+                      (uint16_t)(1u << FM_PIN_OLED_SCL)) == Bit_SET) ? 1u : 0u;
+    }
+    if (sda_hi) {
+        *sda_hi = (GPIO_ReadInputDataBit(GPIOB,
+                      (uint16_t)(1u << FM_PIN_OLED_SDA)) == Bit_SET) ? 1u : 0u;
+    }
+}
+
 /* ============================================================ SPI1（SD 卡） */
 int hw_spi_init(void)
 {

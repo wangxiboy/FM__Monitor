@@ -274,6 +274,8 @@ static void ui_on_key(key_ev_t ev)
 
 static void task_ui(void *arg)
 {
+    uint16_t retry = 0u;
+
     (void)arg;
     for (;;) {
         s_hb[HB_UI]++;
@@ -285,6 +287,18 @@ static void task_ui(void *arg)
             }
         }
         app_console_poll();
+
+        /* OLED 没认出来时每 5 秒重试一次（200ms × 25）：
+         * 线接触不良/热插拔后不用重启，接好就自动亮。 */
+        if (!oled_ready()) {
+            if (++retry >= 25u) {
+                retry = 0u;
+                (void)oled_init();
+            }
+        } else {
+            retry = 0u;
+        }
+
         ui_render();
         os_delay_ms(FM_TASK_UI_TICK_MS);
     }
