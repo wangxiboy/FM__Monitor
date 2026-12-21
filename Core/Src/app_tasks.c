@@ -132,13 +132,21 @@ static void task_judge(void *arg)
             s_last_alarm = list[i];
             s_have_alarm = 1u;
 
+            /* 告警要擦写 Flash（日志环 20~40ms/页）并同步发一帧网络数据，
+             * 整段可能占用几百毫秒；判定任务优先级比喂狗的 MON 高，
+             * 这里显式喂一次狗，避免 MonTask 被抢占太久导致 IWDG 复位。 */
+            os_wdg_feed();
+
             /* 三路落地：本地日志（掉电不丢）、网络（断了会缓存）、音频（取证） */
             (void)log_ring_append(&list[i]);
+            os_wdg_feed();
             (void)net_send_alarm(&list[i]);
+            os_wdg_feed();
             (void)os_queue_put(s_alarm_q, &list[i], 0u);
             hw_led_alarm(1);
         }
         if (n) {
+            LOG_I("alarm handled: ring=%u record(s)", log_ring_count());
             os_event_set(s_evt, EVT_ALARM_NEW);
         }
     }
