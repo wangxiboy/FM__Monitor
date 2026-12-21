@@ -1,4 +1,4 @@
-﻿/*
+/*
  * mid_judge.c —— 判定引擎实现
  * ============================================================================
  * 三个实现上的取舍，答辩时会被问到：
@@ -107,8 +107,12 @@ uint8_t mid_judge_point(const spectrum_t *s, uint16_t f10, uint8_t rssi,
     w = wl_find(f10);
 
     if (w == NULL) {
-        /* --- 不在白名单 --- */
-        if (rssi > floor_thr) {
+        /* --- 不在白名单 ---
+         * 邻频容差：±100 kHz 上有白名单台，说明这个点只是那个台的裙边
+         * 或平顶的另一半（4 位场强 + 0.1MHz 步进下常见），不是新台。 */
+        if (wl_find((uint16_t)(f10 - 1u)) == NULL &&
+            wl_find((uint16_t)(f10 + 1u)) == NULL &&
+            rssi > floor_thr) {
             score += 3u;
             r |= ALARM_R_NOT_IN_WL;
         }
@@ -137,6 +141,23 @@ uint8_t mid_judge_point(const spectrum_t *s, uint16_t f10, uint8_t rssi,
 
     *reason = r;
     return score;
+}
+
+/* 本轮数据里的"独立峰"（与建库同一套找峰规则：平台取最右）。
+ * 不在白名单的"新信号"只在这一步通过后才计分，否则合法台的裙边
+ * 也会被当成新台（0.1MHz 步进下，一个台常占两个点）。 */
+static int judge_is_peak(const spectrum_t *s, uint16_t f)
+{
+    uint16_t i = (uint16_t)(f - FM_FREQ_MIN);
+    uint8_t  lv = s->rssi[i];
+
+    if (i > 0u && lv < s->rssi[i - 1u]) {
+        return 0;
+    }
+    if ((i + 1u) < FM_POINTS && lv <= s->rssi[i + 1u]) {
+        return 0;
+    }
+    return 1;
 }
 
 /* --------------------------------------------------------- 一轮判定 */
@@ -175,18 +196,21 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
 
         score = mid_judge_point(s, f, rssi, &reason);
 
-        /* 达不到门限：也要让状态机看到，否则计数不衰减 */
-        if (score < s_threshold) {
-            if (alarm_state_at(f) != ALARM_ST_IDLE || alarm_hit_count(f) != 0u) {
-                (void)alarm_step(f, rssi, score, reason, NULL);
-            }
-            continue;
+        /* 不在白名单的"新信号"只认本轮的独立峰；裙边/平顶另一半直接忽略
+         * （邻频容差 + 找峰两道都不过的话，合法台会把自己报成黑台）。 */
+        if ((reason & ALARM_R_NOT_IN_WL) != 0u && !judge_is_peak(s, f)) {
+            score  = 0u;
+            reason = 0u;
         }
 
-        s_stat.candidates++;
-
-        /* 全新的可疑点做一次频偏复扫；已经在跟踪的不再重复扫，省时间 */
-        if (alarm_state_at(f) == ALARM_ST_IDLE && refined < JUDGE_MAX_REFINE) {
+        /* 全新的可疑点做一次频偏复扫；已经在跟踪的不再重复扫，省时间。
+         * 复扫必须放在“够不够门限”的判断之前：否则一个不在白名单、
+         * 只是略微偏频的新台，基础分 3 分永远够不到门限 6，
+         * OFF_GRID 那 2 分永远加不上来，也就永远报不出来。
+         * 只在“不在白名单且高于噪声底+4”(reason & ALARM_R_NOT_IN_WL) 时做，
+         * 每轮最多 2 个点，每点约 220ms。 */
+        if ((reason & ALARM_R_NOT_IN_WL) != 0u &&
+            alarm_state_at(f) == ALARM_ST_IDLE && refined < JUDGE_MAX_REFINE) {
             int16_t off;
             refined++;
             s_stat.refined++;
@@ -199,6 +223,16 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
             LOG_D("refine %u.%u ok, offset=%d kHz",
                   FM_FREQ_TO_MHZ(f), FM_FREQ_FRAC(f), (int)off);
         }
+
+        /* 达不到门限：也要让状态机看到，否则计数不衰减 */
+        if (score < s_threshold) {
+            if (alarm_state_at(f) != ALARM_ST_IDLE || alarm_hit_count(f) != 0u) {
+                (void)alarm_step(f, rssi, score, reason, NULL);
+            }
+            continue;
+        }
+
+        s_stat.candidates++;
 
         if (alarm_step(f, rssi, score, reason, &one) != 0) {
             if (n < max) {
