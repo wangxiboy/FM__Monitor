@@ -66,6 +66,8 @@ static volatile uint8_t s_have_spec;
 static alarm_t          s_last_alarm;
 static volatile uint8_t s_have_alarm;
 static volatile uint8_t s_ui_page;
+static uint32_t         s_page_ms;        /* 本页开始显示的时刻（自动翻页用） */
+static uint16_t         s_alarm_seen_seq; /* 上一次已经自动切过去看过的告警 seq */
 static volatile uint32_t s_hb[6];        /* 各任务心跳计数 */
 static volatile uint8_t  s_mode = FM_MODE_BUILD;   /* 上电默认建库期 */
 
@@ -199,7 +201,7 @@ static void ui_render(void)
 
     if (s_ui_page == 0u) {
         mid_time_str(tbuf, sizeof(tbuf));
-        oled_print(0u, 0u, "FM MONITOR v1.0");
+        oled_print(0u, 0u, "FM MONITOR v1.0  1/3");
         oled_printf(0u, 1u, "T:%s", tbuf);
         if (s_have_spec) {
             oled_printf(0u, 2u, "floor:%2u  pts:%3u", s_cur_spec.noise_floor,
@@ -216,14 +218,14 @@ static void ui_render(void)
         oled_printf(0u, 7u, "up:%lus  wl:%u", (unsigned long)os_uptime_s(),
                     wl_count());
     } else if (s_ui_page == 1u) {
-        oled_printf(0u, 0u, "SPECTRUM 87.5-108");
+        oled_printf(0u, 0u, "SPECTRUM 87.5-108  2/3");
         if (s_have_spec) {
             oled_bars(0u, 1u, 7u, s_cur_spec.rssi, FM_POINTS);
         } else {
             oled_print(0u, 3u, "no data yet");
         }
     } else {
-        oled_print(0u, 0u, "LAST ALARM");
+        oled_print(0u, 0u, "LAST ALARM  3/3");
         if (s_have_alarm) {
             oled_printf(0u, 2u, "freq %u.%u MHz",
                         FM_FREQ_TO_MHZ(s_last_alarm.freq),
@@ -245,6 +247,7 @@ static void ui_on_key(key_ev_t ev)
     switch (ev) {
     case KEY1_SHORT:
         s_ui_page = (uint8_t)((s_ui_page + 1u) % 3u);
+        s_page_ms = os_millis();
         break;
     case KEY1_LONG:
         LOG_I("key1 long: request net config");
@@ -287,6 +290,20 @@ static void task_ui(void *arg)
             }
         }
         app_console_poll();
+
+        /* 没有按键也能看全三页：每 6 秒自动翻一页；
+         * 出现新告警时立刻跳到第 2 页（告警页）给操作员看一次。 */
+        {
+            uint32_t now = os_millis();
+            if (s_have_alarm && s_last_alarm.seq != s_alarm_seen_seq) {
+                s_alarm_seen_seq = s_last_alarm.seq;
+                s_ui_page = 2u;
+                s_page_ms = now;
+            } else if ((now - s_page_ms) >= 6000u) {
+                s_page_ms = now;
+                s_ui_page = (uint8_t)((s_ui_page + 1u) % 3u);
+            }
+        }
 
         /* OLED 没认出来时每 5 秒重试一次（200ms × 25）：
          * 线接触不良/热插拔后不用重启，接好就自动亮。 */
