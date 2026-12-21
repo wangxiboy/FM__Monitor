@@ -193,6 +193,37 @@ static void feed_bytes(const uint8_t *data, uint16_t n)
             s_line_len = 0u;
             continue;
         }
+        /* ESP-AT 的收包格式是 "+IPD,<len>:<数据>"（单连接）或
+         * "+IPD,<id>,<len>:<数据>"（多连接），数据紧跟 ':' 后面、不等换行。
+         * 之前的代码只在 '\n' 处检查 +IPD 行，结果整条命令连同尾部 \r\n 被当成
+         * 了"+IPD 头"，然后又去等 len 个字节，永远收不到 —— 所以上位机发来的
+         * $CMD 帧一条都没解析出来（TXT 计数一直是 0，STATUS 也没有回显）。
+         * 这里一看到 ':' 就判断当前积累的行是不是 +IPD 头，是的话立刻切到
+         * 定长接收。 */
+        if (c == ':' && s_line_len > 0u) {
+            s_line[s_line_len] = '\0';
+            if (line_has(s_line, "+ipd,")) {
+                const char *p = s_line;
+                uint16_t len = 0;
+                while (*p != '\0' && *p != ',') {
+                    p++;
+                }
+                while (*p == ',') {
+                    p++;
+                    len = 0;
+                    while (*p >= '0' && *p <= '9') {
+                        len = (uint16_t)(len * 10u + (uint16_t)(*p - '0'));
+                        p++;
+                    }
+                }
+                if (len > 0u && len <= ESP_IPD_MAX) {
+                    s_ipd_len  = 0u;
+                    s_ipd_want = len;
+                    s_line_len = 0u;
+                    continue;
+                }
+            }
+        }
         if (s_line_len < (ESP_LINE_MAX - 1u)) {
             s_line[s_line_len++] = (char)c;
         } else {
