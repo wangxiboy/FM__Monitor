@@ -1,4 +1,4 @@
-﻿/*
+/*
  * mid_time.c —— 软时钟实现
  */
 #define LOG_TAG "TIME"
@@ -61,7 +61,11 @@ int mid_time_set_unix(uint32_t unix_s)
 uint8_t mid_time_hour(void)
 {
     uint32_t t = mid_time_now();
-    /* 未对时时区无意义；此时按"运行到第几个小时"粗算，仅用于日志 */
+    /* 未对时时区无意义；此时按"运行到第几个小时"粗算，仅用于日志。
+     * 对过时后要转成北京时间（UTC+8）再判昼夜/播出时段。 */
+    if (s_synced) {
+        t += (uint32_t)FM_TZ_OFFSET_H * 3600u;
+    }
     return (uint8_t)((t / 3600u) % 24u);
 }
 
@@ -93,6 +97,9 @@ void mid_time_str(char *buf, uint32_t cap)
 
     if (buf == NULL || cap == 0u) {
         return;
+    }
+    if (s_synced) {
+        t += (uint32_t)FM_TZ_OFFSET_H * 3600u;   /* 显示北京时间 */
     }
     days = t / 86400u;
     rem  = t % 86400u;
