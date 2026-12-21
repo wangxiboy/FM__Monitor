@@ -1,4 +1,4 @@
-﻿/*
+/*
  * bsp_oled.c —— SSD1306 驱动（128x64 单色）
  * ============================================================================
  * 显存 1KB，按页写入。oled_clear/print 只改 RAM，oled_flush 才真正搬上屏。
@@ -43,6 +43,7 @@ static const uint8_t s_init_seq[] = {
 
 /* 实物可能是 0x3C，也可能是 0x3D（模块背面两个 0Ω 电阻决定） */
 static uint8_t s_addr = FM_OLED_ADDR;
+static uint8_t s_fail_logged;      /* 失败日志只打一次（UI 任务会周期重试） */
 
 static int cmd(uint8_t c)
 {
@@ -61,7 +62,13 @@ int oled_init(void)
     if (hw_swi2c_write_cmd(s_addr, &s_init_seq[0], 1u) != 0) {
         s_addr = (uint8_t)(FM_OLED_ADDR ^ 0x01u);      /* 试 0x3D */
         if (hw_swi2c_write_cmd(s_addr, &s_init_seq[0], 1u) != 0) {
-            LOG_W("no OLED at 0x%02x or 0x%02x", FM_OLED_ADDR, s_addr);
+            if (!s_fail_logged) {
+                uint8_t scl = 1u, sda = 1u;
+                hw_swi2c_levels(&scl, &sda);
+                LOG_W("no OLED at 0x%02x or 0x%02x (idle SCL=%u SDA=%u, want 1/1)",
+                      FM_OLED_ADDR, s_addr, (unsigned)scl, (unsigned)sda);
+                s_fail_logged = 1u;
+            }
             return APP_ERR_IO;
         }
         LOG_I("OLED found at 0x%02x", s_addr);

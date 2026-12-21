@@ -1,4 +1,4 @@
-﻿/*
+/*
  * hw_port.h —— 硬件访问抽象层（MCU 相关代码只允许出现在本层的实现里）
  * ============================================================================
  * 分层纪律：
@@ -64,6 +64,9 @@ void     hw_i2c_recover(void);          /* 总线死锁恢复（发 9 个 SCL）
 void     hw_swi2c_init(void);
 int      hw_swi2c_write(uint8_t addr7, const uint8_t *p, uint16_t n);
 int      hw_swi2c_write_cmd(uint8_t addr7, const uint8_t *p, uint16_t n);
+/* 读 OLED 两根线当前空闲电平（1=高）。正常应有上拉读回 1；
+ * 读回 0 说明线被拉死/短地/没上拉，排查接线用。 */
+void     hw_swi2c_levels(uint8_t *scl_hi, uint8_t *sda_hi);
 
 /* ------------------------------------------------------------ SPI（SD 卡） */
 int      hw_spi_init(void);
