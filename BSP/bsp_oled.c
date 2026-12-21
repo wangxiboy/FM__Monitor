@@ -58,6 +58,11 @@ int oled_init(void)
     s_ready = 0u;
     memset(s_fb, 0, sizeof(s_fb));
 
+    /* SSD1306 上电后 VDD/VCC 稳定到能接受命令需要一点时间
+     * （数据手册建议 ~100ms）；开机时 oled_init 紧跟 hw_init 调用，
+     * 第一包命令经常 NACK。这里先等 80ms 再探测。 */
+    hw_delay_ms(80);
+
     s_addr = FM_OLED_ADDR;
     if (hw_swi2c_write_cmd(s_addr, &s_init_seq[0], 1u) != 0) {
         s_addr = (uint8_t)(FM_OLED_ADDR ^ 0x01u);      /* 试 0x3D */
