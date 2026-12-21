@@ -20,9 +20,11 @@ static int addr_ok(uint32_t addr, uint32_t n)
     if (addr < BSP_FLASH_BASE) {
         return 0;
     }
-    if (n == 0u) {
-        return 0;
-    }
+    /* 允许 n==0：白名单为空（s_cnt==0）时 db_save 会以长度 0 写/校验条目区。
+     * 以前这里直接拒绝 0 长度，导致"空白名单时保存网络配置"永远失败：
+     *   E/FLASH write bad range 0x0800e010 + 0
+     *   E/DB    write page 1 failed
+     * 0 长度操作本身就是空操作，放行即可。 */
     if ((addr + n) > BSP_FLASH_END) {
         return 0;
     }
