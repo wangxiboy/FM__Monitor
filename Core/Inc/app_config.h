@@ -108,8 +108,8 @@
 #define FM_TASK_SCAN_STACK      208u
 #define FM_TASK_JUDGE_PRIO      3
 /* 判定任务栈上有 spectrum_t + alarm_t[4]（~290B 局部），告警时还会走
- * net_send_alarm（栈上有 320B 打包缓冲）→ cache_put → LOG_W，最坏 ~1140B。
- * 256 字(1024B) 会被打穿，留 320 字(1280B)。 */
+ * net_send_alarm（栈上有 320B 打包缓冲）→ esp_send 提示符等待 → 行解析，
+ * 最坏 ~1140B。256 字(1024B) 会被打穿，留 320 字(1280B)。 */
 #define FM_TASK_JUDGE_STACK      320u
 #define FM_TASK_NET_PRIO        2
 /* NET 的调用链最深：net_poll → esp_poll → LOG_*（log_printf 336B + fmt 168B）。

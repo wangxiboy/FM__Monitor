@@ -88,8 +88,7 @@ static void send_at(const char *cmd)
     (void)hw_uart_write(HW_UART_WIFI, (const uint8_t *)cmd,
                         (uint32_t)strlen(cmd));
 #endif
-    /* 临时调试：把 ESP 收发的原始行打印出来（定位完改回 LOG_D） */
-    LOG_I(">> %s", cmd);
+    LOG_D(">> %s", cmd);
 }
 
 /* 不区分大小写的子串查找 */
@@ -121,8 +120,7 @@ static int line_has(const char *line, const char *kw)
 /* ------------------------------------------------------------ 行解析 */
 static void esp_on_line(const char *line)
 {
-    /* 临时调试：同上 */
-    LOG_I("<< %s", line);
+    LOG_D("<< %s", line);
 
     if (line_has(line, "wifi got ip")) {
         s_evt |= EV_GOT_IP;
@@ -361,6 +359,9 @@ int esp_send(const uint8_t *p, uint16_t n)
                 }
                 /* 这段窗口里到达的下行命令 / CLOSED 事件不能扔，喂回行解析器 */
                 feed_bytes(&c, 1u);
+                os_delay_ms(1);     /* 有数据时也要让出 CPU：告警发送是在 JUDGE
+                                     * 任务里同步做的，抢占太久会把喂狗的 MON
+                                     * 任务饿死（实测 ALARM 后 IWDG 复位）。 */
             } else {
                 os_delay_ms(2);
             }
@@ -391,6 +392,7 @@ int esp_send(const uint8_t *p, uint16_t n)
         while (!s_send_ok && (os_millis() - t) < 1200u) {
             if (hw_uart_read(HW_UART_WIFI, &c, 1u) == 1u) {
                 feed_bytes(&c, 1u);
+                os_delay_ms(1);     /* 同上：有数据时也轮一下，别把 MON 饿死 */
             } else {
                 os_delay_ms(2);
             }
