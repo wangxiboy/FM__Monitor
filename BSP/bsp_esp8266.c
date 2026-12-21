@@ -396,7 +396,11 @@ void esp_poll(void)
 
     case ESP_ST_WAIT_AT:
         if (evt & EV_OK) {
+            /* 先关回显，再强制 station 模式：
+             * 如果模块当时不是 station 模式（比如出厂/上次被设成 SoftAP），
+             * AT+CWJAP 会立刻回 ERROR（日志里那种 ERROR 就是这个）。 */
             send_at("ATE0\r\n");
+            send_at("AT+CWMODE=1\r\n");
             send_at("AT+CIPMUX=0\r\n");
             enter(ESP_ST_JOIN);
         } else if (since() > 2000u) {
