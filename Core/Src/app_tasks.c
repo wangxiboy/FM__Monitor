@@ -218,9 +218,23 @@ static void ui_render(void)
         oled_printf(0u, 7u, "up:%lus  wl:%u", (unsigned long)os_uptime_s(),
                     wl_count());
     } else if (s_ui_page == 1u) {
-        oled_printf(0u, 0u, "SPECTRUM 87.5-108  2/3");
+        /* 标题里的 #N 是扫描轮数：每完成一轮 +1，肉眼能看出“图更新过了”；
+         * 扫描进行中再画一条随进度移动的竖线（黑线切过柱子），
+         * 这样即使频谱本身变化不大，也能看到它在动/在扫。 */
+        oled_printf(0u, 0u, "SPECTRUM 2/3 #%lu", (unsigned long)s_hb[HB_SCAN]);
         if (s_have_spec) {
             oled_bars(0u, 1u, 7u, s_cur_spec.rssi, FM_POINTS);
+            {
+                uint16_t prog = mid_scan_progress();
+                if (prog >= FM_FREQ_MIN && prog <= FM_FREQ_MAX) {
+                    uint8_t col = (uint8_t)(((uint32_t)(prog - FM_FREQ_MIN) *
+                                             OLED_WIDTH) / FM_POINTS);
+                    uint8_t y;
+                    for (y = 8u; y < 64u; y++) {
+                        oled_pixel(col, y, 0);
+                    }
+                }
+            }
         } else {
             oled_print(0u, 3u, "no data yet");
         }
