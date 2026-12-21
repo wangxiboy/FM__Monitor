@@ -87,7 +87,8 @@ static void send_at(const char *cmd)
     (void)hw_uart_write(HW_UART_WIFI, (const uint8_t *)cmd,
                         (uint32_t)strlen(cmd));
 #endif
-    LOG_D(">> %s", cmd);
+    /* 临时调试：把 ESP 收发的原始行打印出来（定位完改回 LOG_D） */
+    LOG_I(">> %s", cmd);
 }
 
 /* 不区分大小写的子串查找 */
@@ -119,7 +120,8 @@ static int line_has(const char *line, const char *kw)
 /* ------------------------------------------------------------ 行解析 */
 static void esp_on_line(const char *line)
 {
-    LOG_D("<< %s", line);
+    /* 临时调试：同上 */
+    LOG_I("<< %s", line);
 
     if (line_has(line, "wifi got ip")) {
         s_evt |= EV_GOT_IP;
@@ -418,6 +420,10 @@ void esp_poll(void)
 
     case ESP_ST_JOIN:
         if (s_tries == 0u) {
+            /* 先丢掉上一条命令(ATE0 / AT+CIPMUX)迟到的回显事件：
+             * 它们如果带回 ERROR/FAIL，会在下面被误判成 join 失败。 */
+            s_evt = 0u;
+            evt   = 0u;
             (void)fmt_snprintf(cmd, sizeof(cmd), "AT+CWJAP=\"%s\",\"%s\"\r\n",
                                s_ssid, s_pass);
             send_at(cmd);
@@ -435,6 +441,8 @@ void esp_poll(void)
 
     case ESP_ST_TCP:
         if (s_tries == 0u) {
+            s_evt = 0u;
+            evt   = 0u;
             (void)fmt_snprintf(cmd, sizeof(cmd),
                                "AT+CIPSTART=\"TCP\",\"%s\",%u\r\n",
                                s_ip, s_port);
