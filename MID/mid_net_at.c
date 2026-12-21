@@ -59,6 +59,11 @@ static net_stat_t s_stat;
 typedef struct { char s[NET_TXT_LEN]; } net_txt_t;
 static os_queue_t s_txt_q;
 
+/* 告警待发队列：判定任务只把告警丢进来，由 NET 任务在 net_poll 里发。
+ * 判定任务里直接调 esp_send 会和 NET 任务的 esp_poll 抢同一个 UART/状态机，
+ * 实测 ALARM 的 EVT 帧就是这么发丢/发坏的（上位机 EVT=0、CRC 错 4）。 */
+static os_queue_t s_alarm_q;
+
 /* ------------------------------------------------------------ 发送封装 */
 static int send_frame(char *buf, uint16_t len)
 {
@@ -159,6 +164,9 @@ int net_init(void)
     if (s_txt_q == NULL) {
         s_txt_q = os_queue_create(sizeof(net_txt_t), NET_TXT_Q);
     }
+    if (s_alarm_q == NULL) {
+        s_alarm_q = os_queue_create(sizeof(alarm_t), FM_ALARM_Q_LEN);
+    }
     (void)esp_init();
     return APP_OK;
 }
@@ -188,18 +196,39 @@ void net_stat(net_stat_t *out)
 /* ------------------------------------------------------------ 上报接口 */
 int net_send_alarm(const alarm_t *a)
 {
-    char buf[PROTO_MAX_LEN];
-    uint16_t n;
-
     if (a == NULL) {
         return APP_ERR_PARAM;
     }
-    if (!esp_is_online()) {
+    /* 只入队，不在调用者（JUDGE 任务）里碰 UART：
+     * 真正打包发送放到 NET 任务的 net_poll → flush_alarms 里做。
+     * 之前 JUDGE 直接 esp_send 会和 NET 任务同时读写 USART2/状态机，
+     * 实测导致 ALARM 的 EVT 帧丢失/CRC 错（上位机 EVT=0）。 */
+    if (s_alarm_q == NULL) {
         cache_put(a);
         return APP_ERR_IO;
     }
-    n = proto_pack_alarm(buf, sizeof(buf), a, s_seq++);
-    return send_frame(buf, n);
+    if (os_queue_put(s_alarm_q, a, 0u) != 0) {
+        cache_put(a);          /* 队列满：兜底进断网缓存，避免丢告警 */
+        return APP_ERR_BUSY;
+    }
+    return APP_OK;
+}
+
+/* 把待发告警队列在 NET 任务里逐条发出（每帧等 SEND OK 后再发下一条） */
+static void flush_alarms(void)
+{
+    static alarm_t  a;
+    static char     buf[PROTO_MAX_LEN];
+    uint16_t n;
+
+    while (os_queue_get(s_alarm_q, &a, 0u) == 0) {
+        n = proto_pack_alarm(buf, sizeof(buf), &a, s_seq++);
+        if (send_frame(buf, n) != APP_OK) {
+            /* 发不出去：放回队尾，下一拍再试（时序保持单调） */
+            (void)os_queue_put(s_alarm_q, &a, 0u);
+            break;
+        }
+    }
 }
 
 int net_send_spec(const spectrum_t *s)
@@ -313,6 +342,9 @@ void net_poll(void)
 
     /* 重连后第一件事：把攒着的告警补传掉 */
     cache_flush();
+
+    /* 判定任务投递过来的告警（正常实时路径）以及上面补传的缓存告警，统一在这里发 */
+    flush_alarms();
 
     if (s_last_hb == 0u || (now - s_last_hb) >= FM_NET_HB_MS) {
         s_last_hb = now;
