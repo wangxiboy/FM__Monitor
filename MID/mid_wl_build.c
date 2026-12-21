@@ -1,4 +1,4 @@
-﻿/*
+/*
  * mid_wl_build.c —— 建库引擎实现
  * ============================================================================
  * 只依赖 common.h / mid_time.h / mid_station_db.h，不碰任何硬件，
@@ -101,22 +101,26 @@ int wlb_feed(const spectrum_t *s)
 }
 
 /* 是不是一个"独立峰"：比左右各 100kHz 都强。
- * 强台的裙边会糊到邻频，这样一滤，一个台就不会被记成三个峰。 */
+ * 强台的裙边会糊到邻频，这样一滤，一个台就不会被记成三个峰。
+ *
+ * 注意：TEA5767 的场强只有 4 位（0~15 级），0.1MHz 一个点的情况下
+ * 一个真实电台常常是"两个相邻点一样高"的平顶（比如 15,15）。
+ * 原来的判据是"必须比左右都高 2 级以上"（lv <= 邻居+1 就否），
+ * 平顶会被两侧互相否掉，结果 9 轮 0 候选。改成"平台取最右一个点"：
+ *   - 左边有更高的（lv < 左）→ 不是峰（左坡）
+ *   - 右边相等或更高（lv <= 右）→ 让给右边那个点
+ * 这样平顶只留一个、单点峰照样保留。 */
 static int is_peak(uint16_t i)
 {
     uint8_t lv = s_slot[i].lv_max;
 
-    if (i > 0u) {
-        if (s_slot[i - 1u].hits != 0u &&
-            lv <= (uint8_t)(s_slot[i - 1u].lv_max + WLB_PEAK_MARGIN)) {
-            return 0;
-        }
+    if (i > 0u && s_slot[i - 1u].hits != 0u &&
+        lv < s_slot[i - 1u].lv_max) {
+        return 0;
     }
-    if ((i + 1u) < FM_POINTS) {
-        if (s_slot[i + 1u].hits != 0u &&
-            lv <= (uint8_t)(s_slot[i + 1u].lv_max + WLB_PEAK_MARGIN)) {
-            return 0;
-        }
+    if ((i + 1u) < FM_POINTS && s_slot[i + 1u].hits != 0u &&
+        lv <= s_slot[i + 1u].lv_max) {
+        return 0;
     }
     return 1;
 }
