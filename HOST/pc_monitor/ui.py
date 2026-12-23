@@ -234,7 +234,7 @@ class App:
             self.hover.config(text="%.1f MHz  （该行暂无数据）" % f)
         else:
             self.hover.config(text="%.1f MHz  电平 %d 级  %s" % (
-                f, int(val), "最新一行" if row == 0 else "上一行的 %d 行之前" % row))
+                f, int(val), "最新一行" if row == 0 else "%d 行之前" % row))
 
     def pull_alarms(self):
         _, _, alarms = self.store.snapshot()

@@ -196,8 +196,15 @@ class NodeServer:
     def _client_loop(self, conn: socket.socket, addr):
         buf = b""
         try:
+            # ESP 复位/掉线时不会发 FIN，PC 端旧连接会一直挂着（节点数越攒越多）。
+            # 正常节点 30s 一条心跳，90s 内一定有数据；超时没数据就当死连接清掉。
+            conn.settimeout(90.0)
             while self.running:
-                chunk = conn.recv(512)
+                try:
+                    chunk = conn.recv(512)
+                except socket.timeout:
+                    print("[net] 节点超时无数据，断开 %s:%d" % addr)
+                    break
                 if not chunk:
                     break
                 buf += chunk
@@ -223,13 +230,23 @@ class NodeServer:
     def send_cmd(self, verb: str, *args) -> int:
         frame = proto.build_cmd(verb, *args)
         n = 0
+        dead = []
         with self.lock:
             for c in list(self.clients):
                 try:
                     c.sendall(frame)
                     n += 1
                 except OSError:
-                    pass
+                    dead.append(c)
+        # 发失败的连接（ESP 已经复位/掉线）顺手清理，别让"节点数"虚高
+        for c in dead:
+            with self.lock:
+                if c in self.clients:
+                    self.clients.remove(c)
+            try:
+                c.close()
+            except OSError:
+                pass
         return n
 
     def client_count(self) -> int:
