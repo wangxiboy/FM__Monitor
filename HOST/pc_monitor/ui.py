@@ -44,7 +44,7 @@ class App:
         self.last_spec_ts = None
         self._lines_shown = 0
 
-        root.geometry("1180x640+60+60")
+        root.geometry("1250x700+60+60")
         root.title("FM 黑电台监测 —— 上位机")
         root.configure(bg="#101418")
 
@@ -121,7 +121,7 @@ class App:
                                 font=("Consolas", 9), relief="flat")
         self.node_box.pack(anchor="nw")
 
-        col_right = tk.Frame(outer, bg=BG, width=300)
+        col_right = tk.Frame(outer, bg=BG, width=360)
         col_right.pack(side="left", fill="y", padx=(10, 0))
         col_right.pack_propagate(False)
 
@@ -130,31 +130,44 @@ class App:
         self.status = tk.Label(col_right, text="等待节点接入...", fg="#80c0ff",
                                bg=BG, justify="left", anchor="nw",
                                font=("Consolas", 9))
-        self.status.pack(fill="x", pady=(2, 10))
+        self.status.pack(fill="x", pady=(2, 6))
 
-        tk.Label(col_right, text="控制", fg="#c0d0e0", bg=BG, anchor="w",
+        def add_button(text, cb, bg, hint):
+            tk.Button(col_right, text=text, command=cb, width=24,
+                      bg=bg, fg="#d0e0f0", relief="flat", anchor="w").pack(
+                          fill="x", pady=(2, 0))
+            tk.Label(col_right, text=hint, fg="#708090", bg=BG, anchor="w",
+                     justify="left", font=("Microsoft YaHei", 7)).pack(fill="x")
+
+        tk.Label(col_right, text="控制（实时）", fg="#c0d0e0", bg=BG, anchor="w",
                  font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(0, 2))
-        for text, cb in (("立即扫描", lambda: self.send("SCAN")),
-                         ("上报频谱", lambda: self.send("REPORT")),
-                         ("上报时间", lambda: self.send("TIME", int(time.time()))),
-                         ("看状态 STATUS", lambda: self.send("STATUS")),
-                         ("看候选表 CAND", lambda: self.send("CAND")),
-                         ("看白名单", lambda: self.send("LIST"))):
-            tk.Button(col_right, text=text, command=cb, width=16,
-                      bg="#203040", fg="#d0e0f0", relief="flat").pack(pady=2)
+        add_button("立即扫描", lambda: self.send("SCAN"), "#203040",
+                   "触发一轮全频段扫描（206 点，约 4.5 秒）")
+        add_button("上报频谱", lambda: self.send("REPORT"), "#203040",
+                   "立刻回传最新一帧频谱（瀑布图马上多一行）")
+        add_button("上报时间", lambda: self.send("TIME", int(time.time())), "#203040",
+                   "把 PC 的当前时间发给节点（对时）")
 
-        tk.Label(col_right, text="建库流程", fg="#c0d0e0", bg=BG, anchor="w",
-                 font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(12, 2))
-        tk.Button(col_right, text="① 进入建库期", width=16, relief="flat",
-                  bg="#2a4a2a", fg="#d0f0d0",
-                  command=lambda: self.send("BUILD")).pack(pady=2)
-        tk.Button(col_right, text="② 提交白名单", width=16, relief="flat",
-                  bg="#4a3a1a", fg="#f0e0b0",
-                  command=lambda: self.send("COMMIT", 60)).pack(pady=2)
-        tk.Button(col_right, text="清空白名单", width=16, relief="flat",
-                  bg="#4a2020", fg="#f0c0c0",
-                  command=lambda: self.send("WLCLEAR")).pack(pady=2)
+        tk.Label(col_right, text="查询", fg="#c0d0e0", bg=BG, anchor="w",
+                 font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(8, 2))
+        add_button("看状态 STATUS", lambda: self.send("STATUS"), "#203040",
+                   "节点回 10 行状态（模式/扫描/判定/日志/网络）")
+        add_button("看候选表 CAND", lambda: self.send("CAND"), "#203040",
+                   "列出建库候选（只在 BUILD 模式累计）")
+        add_button("看白名单", lambda: self.send("LIST"), "#203040",
+                   "列出 Flash 里的合法频道白名单")
 
+        tk.Label(col_right, text="建库流程（仅演示建库时用）", fg="#c0d0e0", bg=BG,
+                 anchor="w", font=("Microsoft YaHei", 9, "bold")).pack(
+                     fill="x", pady=(8, 2))
+        add_button("① 进入建库期", self.cb_build, "#2a4a2a",
+                   "清零建库统计、暂停告警；然后等 ≥6 轮（约 3 分钟）")
+        add_button("② 提交白名单", self.cb_commit, "#4a3a1a",
+                   "≥6 轮后把候选写入白名单+Flash，并回到 MONITOR")
+        add_button("清空白名单", self.cb_wlclear, "#4a2020",
+                   "⚠ 清空白名单并立即写 Flash（演示时别按）")
+
+        self._seen_nodes = 0
         self.root.after(200, self.tick)
 
     # ---------------------------------------------------------- 下发命令
@@ -171,8 +184,27 @@ class App:
         self.node_box.see("end")
         return n
 
+    # ---------------------------------------------------------- 交互确认
+    def _ask(self, title, msg, verb, *args):
+        from tkinter import messagebox
+        if messagebox.askyesno(title, msg):
+            self.send(verb, *args)
+
+    def cb_build(self):
+        self._ask("进入建库期", "会清零建库统计并暂停告警，继续？", "BUILD")
+
+    def cb_commit(self):
+        self._ask("提交白名单", "把候选写入白名单并保存到 Flash，继续？", "COMMIT", 60)
+
+    def cb_wlclear(self):
+        self._ask("清空白名单", "清空白名单并写进 Flash（掉电保留），确定？", "WLCLEAR")
+
     # ---------------------------------------------------------- 定时刷新
     def tick(self):
+        n = self.node.client_count()
+        if n > 0 and self._seen_nodes == 0:
+            self.send("STATUS")       # 节点刚接上就自动要一次状态，右栏马上有内容
+        self._seen_nodes = n
         self.pull_spectrum()
         self.pull_alarms()
         self.pull_lines()
@@ -260,13 +292,45 @@ class App:
                 time.strftime("%H:%M:%S", time.localtime(when)), text))
         self.node_box.see("end")
 
+    @staticmethod
+    def _last_status(lines):
+        """从节点回传的 TXT 里找最近一次 STATUS 报告，解析成 {key: value}。"""
+        info = {}
+        for _, text in reversed(lines[-400:]):
+            t = text.strip()
+            if t.startswith("---- status ----"):
+                break
+            if not t or t.startswith("---"):
+                continue
+            if ":" in t:
+                k, v = t.split(":", 1)
+                k = k.strip()
+                if k in ("time", "uptime", "mode", "scan", "judge",
+                         "log", "net", "report"):
+                    info[k] = v.strip()
+        return info
+
     def pull_status(self):
         st, spec, alarms = self.store.snapshot()
+        lines = self.store.lines_snapshot()
+        info = self._last_status(lines)
         age = time.time() - st["last_rx"] if st["last_rx"] else -1
         floor = spec["floor"] if spec else -1
         last_spec = "-"
         if spec and spec.get("when"):
             last_spec = time.strftime("%H:%M:%S", time.localtime(spec["when"]))
+        parsed = ""
+        if info:
+            parsed = (
+                "\n─────────────────────"
+                "\n模式    : %s"
+                "\n扫描    : %s"
+                "\n判定    : %s"
+                "\n本地日志: %s"
+                "\n网络    : %s"
+            ) % (info.get("mode", "-"), info.get("scan", "-"),
+                 info.get("judge", "-"), info.get("log", "-"),
+                 info.get("net", "-"))
         self.status.config(text=(
             "节点    : %d\n"
             "最后收包: %s\n"
@@ -279,7 +343,8 @@ class App:
              ("%.1f s 前" % age) if age >= 0 else "无",
              st["frames"], st["spec"], st["evt"], st["hb"],
              st.get("txt", 0),
-             st["crc_err"], floor, len(alarms), last_spec, len(self.rows)))
+             st["crc_err"], floor, len(alarms), last_spec, len(self.rows))
+            + parsed)
 
 
 def main():
