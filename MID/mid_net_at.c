@@ -38,6 +38,7 @@ void net_stat(net_stat_t *out) { if (out) { memset(out, 0, sizeof(*out)); } }
 static uint16_t     s_seq;
 static uint32_t     s_last_hb;
 static uint32_t     s_last_spec;
+static uint32_t     s_last_spec_ts;   /* 上一次已发的频谱快照 ts（新扫描完成即重发）*/
 static uint8_t      s_spec_pending;
 static net_cmd_cb_t s_cmd_cb;
 
@@ -163,6 +164,7 @@ int net_init(void)
     s_seq = 0u;
     s_last_hb = 0u;
     s_last_spec = 0u;
+    s_last_spec_ts = 0u;
     s_spec_pending = 1u;
     s_cmd_cb = NULL;
     if (s_txt_q == NULL) {
@@ -371,13 +373,18 @@ void net_poll(void)
         s_stat.last_hb_ms = now;
     }
 
-    if (s_spec_pending ||
-        s_last_spec == 0u || (now - s_last_spec) >= FM_NET_SPEC_MS) {
+    {
         spectrum_t *s = app_peek_spectrum();
-        if (s != NULL) {
+        /* 有新扫描结果（ts 变了）就立刻发一帧 SPEC，让上位机瀑布图/CSV
+         * 做到"每轮一行"；另外保留 5 分钟兜底心跳式的周期发送。 */
+        if (s != NULL &&
+            (s_spec_pending || s_last_spec == 0u ||
+             s->ts != s_last_spec_ts ||
+             (now - s_last_spec) >= FM_NET_SPEC_MS)) {
             s_last_spec = now;
             if (send_spec_now(s) == APP_OK) {
                 s_spec_pending = 0u;
+                s_last_spec_ts = s->ts;
                 s_stat.last_spec_ms = now;
             }
         }
