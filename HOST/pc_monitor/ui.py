@@ -139,33 +139,33 @@ class App:
             tk.Label(col_right, text=hint, fg="#708090", bg=BG, anchor="w",
                      justify="left", font=("Microsoft YaHei", 7)).pack(fill="x")
 
-        tk.Label(col_right, text="控制（实时）", fg="#c0d0e0", bg=BG, anchor="w",
+        tk.Label(col_right, text="控制", fg="#c0d0e0", bg=BG, anchor="w",
                  font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(0, 2))
         add_button("立即扫描", lambda: self.send("SCAN"), "#203040",
-                   "触发一轮全频段扫描（206 点，约 4.5 秒）")
+                   "扫一轮（约 4.5 秒）")
         add_button("上报频谱", lambda: self.send("REPORT"), "#203040",
-                   "立刻回传最新一帧频谱（瀑布图马上多一行）")
+                   "立刻回传频谱")
         add_button("上报时间", lambda: self.send("TIME", int(time.time())), "#203040",
-                   "把 PC 的当前时间发给节点（对时）")
+                   "下发 PC 时间对时")
 
         tk.Label(col_right, text="查询", fg="#c0d0e0", bg=BG, anchor="w",
                  font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(8, 2))
         add_button("看状态 STATUS", lambda: self.send("STATUS"), "#203040",
-                   "节点回 10 行状态（模式/扫描/判定/日志/网络）")
+                   "节点状态报告")
         add_button("看候选表 CAND", lambda: self.send("CAND"), "#203040",
-                   "列出建库候选（只在 BUILD 模式累计）")
+                   "建库候选（仅 BUILD 模式）")
         add_button("看白名单", lambda: self.send("LIST"), "#203040",
-                   "列出 Flash 里的合法频道白名单")
+                   "Flash 里的合法频道")
 
-        tk.Label(col_right, text="建库流程（仅演示建库时用）", fg="#c0d0e0", bg=BG,
+        tk.Label(col_right, text="建库（谨慎）", fg="#c0d0e0", bg=BG,
                  anchor="w", font=("Microsoft YaHei", 9, "bold")).pack(
                      fill="x", pady=(8, 2))
         add_button("① 进入建库期", self.cb_build, "#2a4a2a",
-                   "清零建库统计、暂停告警；然后等 ≥6 轮（约 3 分钟）")
+                   "清统计、暂停告警")
         add_button("② 提交白名单", self.cb_commit, "#4a3a1a",
-                   "≥6 轮后把候选写入白名单+Flash，并回到 MONITOR")
+                   "候选写入 Flash")
         add_button("清空白名单", self.cb_wlclear, "#4a2020",
-                   "⚠ 清空白名单并立即写 Flash（演示时别按）")
+                   "⚠ 清空并写 Flash")
 
         self._seen_nodes = 0
         self.root.after(200, self.tick)
