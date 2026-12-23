@@ -66,6 +66,7 @@ static volatile uint8_t s_have_spec;
 static alarm_t          s_last_alarm;
 static volatile uint8_t s_have_alarm;
 static volatile uint8_t s_ui_page;
+static volatile uint16_t s_listen_f10;    /* “听台”模式停在哪个频点(0=关) */
 static uint32_t         s_page_ms;        /* 本页开始显示的时刻（自动翻页用） */
 static uint16_t         s_alarm_seen_seq; /* 上一次已经自动切过去看过的告警 seq */
 static volatile uint32_t s_hb[6];        /* 各任务心跳计数 */
@@ -84,9 +85,20 @@ static void task_scan(void *arg)
     for (;;) {
         uint32_t period_ms = (uint32_t)mid_scan_period() * 1000u;
 
+        /* “听台”模式：调谐停在 s_listen_f10 不动（见 app_listen_start），
+         * 自动扫描暂时让位，否则 206 次调谐会把声音扫没了。 */
+        if (s_listen_f10 != 0u) {
+            os_delay_ms(200);
+            continue;
+        }
+
         s_hb[HB_SCAN]++;
         /* 等"立即扫描"命令；超时了也照样扫一轮（这就是周期扫描） */
         (void)os_event_wait(s_evt, EVT_SCAN_REQ, 0, 1, period_ms);
+
+        if (s_listen_f10 != 0u) {
+            continue;                   /* 等待期间被切到听台了 */
+        }
 
         if (mid_scan_run() == APP_OK) {
             if (mid_scan_snapshot(&s_cur_spec) == APP_OK) {
@@ -206,8 +218,15 @@ static void ui_render(void)
         if (s_have_spec) {
             oled_printf(0u, 2u, "floor:%2u  pts:%3u", s_cur_spec.noise_floor,
                         (unsigned)FM_POINTS);
-            oled_printf(0u, 3u, "scan %u.%u MHz", FM_FREQ_TO_MHZ(mid_scan_progress()),
-                        FM_FREQ_FRAC(mid_scan_progress()));
+            if (s_listen_f10 != 0u) {
+                oled_printf(0u, 3u, "LISTEN %u.%u MHz",
+                            FM_FREQ_TO_MHZ(s_listen_f10),
+                            FM_FREQ_FRAC(s_listen_f10));
+            } else {
+                oled_printf(0u, 3u, "scan %u.%u MHz",
+                            FM_FREQ_TO_MHZ(mid_scan_progress()),
+                            FM_FREQ_FRAC(mid_scan_progress()));
+            }
             oled_printf(0u, 4u, "cost:%lu ms", (unsigned long)mid_scan_last_cost_ms());
         } else {
             oled_print(0u, 2u, "scanning ...");
@@ -372,9 +391,54 @@ static void task_mon(void *arg)
 /* ============================================================ 对外接口 */
 void app_request_scan(void)
 {
+    s_listen_f10 = 0u;              /* 主动扫描 = 退出“听台” */
     if (s_evt) {
         os_event_set(s_evt, EVT_SCAN_REQ);
     }
+}
+
+/* ---- “听台”模式（演示用）：让 TEA5767 停在某个台、暂停自动扫描 ----
+ * 用法：串口敲 TUNE 934 → 停在 93.4MHz，耳机插 TEA5767 的 LOUT/ROUT 就能听到；
+ *       再敲 TUNE 0 或 SCAN 退出，回到自动扫描。 */
+int app_listen_start(uint16_t f10)
+{
+    uint32_t t0;
+
+    if (f10 < FM_FREQ_MIN || f10 > FM_FREQ_MAX) {
+        return APP_ERR_PARAM;
+    }
+
+    /* 先置标志（SCAN 任务看到后会暂停），再中止正在进行的这一轮，
+     * 等它退出扫描（最多 2 秒，一轮最长 4.5 s，abort 后很快返回），
+     * 最后才调谐——避免两个任务同时操作 TEA5767 的 I2C。 */
+    s_listen_f10 = f10;
+    mid_scan_abort();
+    t0 = os_millis();
+    while (mid_scan_is_busy() && (os_millis() - t0) < 2000u) {
+        os_delay_ms(10);
+    }
+
+    if (tea5767_tune(f10) != APP_OK) {
+        s_listen_f10 = 0u;
+        LOG_E("TUNE %u.%u failed", FM_FREQ_TO_MHZ(f10), FM_FREQ_FRAC(f10));
+        return APP_ERR_IO;
+    }
+    LOG_I("LISTEN %u.%u MHz (TUNE 0 or SCAN to exit)",
+          FM_FREQ_TO_MHZ(f10), FM_FREQ_FRAC(f10));
+    return APP_OK;
+}
+
+void app_listen_stop(void)
+{
+    if (s_listen_f10 != 0u) {
+        s_listen_f10 = 0u;
+        LOG_I("listen stopped, back to auto scan");
+    }
+}
+
+uint16_t app_listen_freq(void)
+{
+    return s_listen_f10;
 }
 
 int app_post_cmd(const cmd_t *c)
