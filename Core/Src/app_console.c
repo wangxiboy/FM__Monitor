@@ -229,7 +229,7 @@ static void exec(char *line)
     memset(&c, 0, sizeof(c));
 
     if (strcmp(verb, "HELP") == 0) {
-        LOG_I("cmds: HELP STATUS SCAN DUMP THR PERIOD MODE BUILD CAND COMMIT "
+        LOG_I("cmds: HELP STATUS SCAN DUMP THR PERIOD TUNE MODE BUILD CAND COMMIT "
               "WL WSAVE WLOAD WLCLEAR LOG LOGCLR DBG NET NETSTAT RESET");
     } else if (strcmp(verb, "STATUS") == 0) {
         cmd_status();
@@ -295,6 +295,18 @@ static void exec(char *line)
             LOG_I("period -> %u s", c.arg16);
         } else {
             LOG_W("usage: PERIOD <10-3600>");
+        }
+    } else if (strcmp(verb, "TUNE") == 0) {
+        int32_t v;
+        if (tok_num(&p, &v)) {
+            if (v == 0) {
+                app_request_scan();     /* 恢复自动扫描（顺带退出听台） */
+                LOG_I("TUNE 0 -> back to auto scan");
+            } else if (app_listen_start((uint16_t)v) != APP_OK) {
+                LOG_W("TUNE failed (freq %ld, e.g. TUNE 934)", (long)v);
+            }
+        } else {
+            LOG_W("usage: TUNE <freq*10>  e.g. TUNE 934 ; TUNE 0 = exit");
         }
     } else if (strcmp(verb, "WL") == 0) {
         char sub[8];
