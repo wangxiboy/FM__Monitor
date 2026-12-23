@@ -44,7 +44,7 @@ class App:
         self.last_spec_ts = None
         self._lines_shown = 0
 
-        root.geometry("1160x560+60+60")
+        root.geometry("1180x640+60+60")
         root.title("FM 黑电台监测 —— 上位机")
         root.configure(bg="#101418")
 
@@ -59,12 +59,18 @@ class App:
         col_left = tk.Frame(outer, bg=BG)
         col_left.pack(side="left", fill="y")
 
+        tk.Label(col_left, text="频谱瀑布图：横轴 87.5~108 MHz（每格 0.1MHz），"
+                                "每行 = 一轮扫描（约 30s）；越亮=场强越高，最新一行在最上面",
+                 fg="#c0d0e0", bg=BG, anchor="w",
+                 font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(0, 2))
+
         self.img = tk.PhotoImage(width=IMG_W, height=ROWS)
         self.img.put("#000000", to=(0, 0, IMG_W, ROWS))
         self.canvas = tk.Canvas(col_left, width=IMG_W, height=ROWS,
                                 highlightthickness=0, bg="#000000")
         self.canvas.pack(anchor="nw")
         self.photo_item = self.canvas.create_image(0, 0, anchor="nw", image=self.img)
+        self.canvas.bind("<Motion>", self.on_mouse)
 
         self.ruler = tk.Canvas(col_left, width=IMG_W, height=18, bg=BG,
                                highlightthickness=0)
@@ -74,6 +80,30 @@ class App:
             self.ruler.create_line(x, 0, x, 5, fill="#607080")
             self.ruler.create_text(x, 12, text="%d" % f, fill="#8090a0",
                                    font=("Consolas", 7))
+        self.ruler.create_text(IMG_W - 4, 12, text="MHz", fill="#8090a0",
+                               anchor="e", font=("Consolas", 7))
+
+        # 颜色图例：0（暗）→ 15（亮）= TEA5767 的 4 位场强等级
+        leg = tk.Frame(col_left, bg=BG)
+        leg.pack(anchor="nw", pady=(2, 0))
+        self.legend = tk.Canvas(leg, width=16 * 18, height=28, bg=BG,
+                                highlightthickness=0)
+        self.legend.pack(side="left")
+        for i in range(16):
+            self.legend.create_rectangle(i * 18, 0, i * 18 + 16, 12,
+                                         fill=PALETTE[i], outline="#304050")
+            if i % 2 == 0:
+                self.legend.create_text(i * 18 + 8, 20, text="%d" % i,
+                                        fill="#8090a0", font=("Consolas", 7))
+        tk.Label(leg, text="  场强等级 0(黑)→15(白)，噪声底常见 5 级",
+                 fg="#8090a0", bg=BG, anchor="w",
+                 font=("Microsoft YaHei", 8)).pack(side="left")
+
+        self.hover = tk.Label(col_left,
+                              text="把鼠标移到瀑布图上：显示该频点的频率/该行电平",
+                              fg="#8090a0", bg=BG, anchor="w",
+                              font=("Consolas", 8))
+        self.hover.pack(fill="x", pady=(2, 0))
 
         tk.Label(col_left, text="告警列表（最新在上）", fg="#c0d0e0", bg=BG,
                  anchor="w", font=("Microsoft YaHei", 9, "bold")).pack(
@@ -184,6 +214,28 @@ class App:
             self.last_spec_ts = spec["ts"]
             self.push_row(spec["vals"])
 
+    def on_mouse(self, ev):
+        """鼠标在瀑布图上移动 → 显示该列的频率和那一行的电平。"""
+        col = ev.x // SCALE
+        if col < 0 or col >= 206:
+            return
+        f = 87.5 + col * 0.1
+        row = ev.y
+        val = None
+        if 0 <= row < len(self.rows):
+            data = list(self.rows)[-1 - row]
+            if col < len(data):
+                val = data[col]
+        self.canvas.delete("cursor")
+        self.canvas.create_line(col * SCALE, 0, col * SCALE, ROWS,
+                                fill="#ffffff", width=1, dash=(2, 2),
+                                tags="cursor")
+        if val is None:
+            self.hover.config(text="%.1f MHz  （该行暂无数据）" % f)
+        else:
+            self.hover.config(text="%.1f MHz  电平 %d 级  %s" % (
+                f, int(val), "最新一行" if row == 0 else "上一行的 %d 行之前" % row))
+
     def pull_alarms(self):
         _, _, alarms = self.store.snapshot()
         if not alarms:
@@ -212,18 +264,22 @@ class App:
         st, spec, alarms = self.store.snapshot()
         age = time.time() - st["last_rx"] if st["last_rx"] else -1
         floor = spec["floor"] if spec else -1
+        last_spec = "-"
+        if spec and spec.get("when"):
+            last_spec = time.strftime("%H:%M:%S", time.localtime(spec["when"]))
         self.status.config(text=(
             "节点    : %d\n"
             "最后收包: %s\n"
             "帧数    : %d (SPEC %d / EVT %d / HB %d / TXT %d)\n"
             "CRC 错  : %d\n"
             "噪声底  : %d\n"
-            "告警数  : %d"
+            "告警数  : %d\n"
+            "最近频谱: %s（共 %d 行历史）"
         ) % (self.node.client_count(),
              ("%.1f s 前" % age) if age >= 0 else "无",
              st["frames"], st["spec"], st["evt"], st["hb"],
              st.get("txt", 0),
-             st["crc_err"], floor, len(alarms)))
+             st["crc_err"], floor, len(alarms), last_spec, len(self.rows)))
 
 
 def main():
