@@ -44,7 +44,7 @@ class App:
         self.last_spec_ts = None
         self._lines_shown = 0
 
-        root.geometry("1250x700+60+60")
+        root.geometry("1250x850+40+30")
         root.title("FM 黑电台监测 —— 上位机")
         root.configure(bg="#101418")
 
@@ -104,6 +104,16 @@ class App:
                               fg="#8090a0", bg=BG, anchor="w",
                               font=("Consolas", 8))
         self.hover.pack(fill="x", pady=(2, 0))
+
+        tk.Label(col_left, text="最新频谱曲线（横轴 87.5~108 MHz，纵轴场强 0~15 级；"
+                                "黄点=高于噪声底+4的峰）",
+                 fg="#c0d0e0", bg=BG, anchor="w",
+                 font=("Microsoft YaHei", 9, "bold")).pack(fill="x", pady=(8, 2))
+        PLOT_H = 130
+        self.plot = tk.Canvas(col_left, width=IMG_W, height=PLOT_H,
+                              bg="#0a0e12", highlightthickness=0)
+        self.plot.pack(anchor="nw")
+        self._last_spec = None
 
         tk.Label(col_left, text="告警列表（最新在上）", fg="#c0d0e0", bg=BG,
                  anchor="w", font=("Microsoft YaHei", 9, "bold")).pack(
@@ -211,19 +221,25 @@ class App:
         self.pull_status()
         self.root.after(400, self.tick)
 
+    @staticmethod
+    def _expand(vals):
+        """把抽稀过的点（n=103）按比例重采样成 206 个。"""
+        n = len(vals)
+        if n == 0:
+            return []
+        if n == 206:
+            return [int(v) for v in vals]
+        return [int(vals[min(n - 1, (i * n) // 206)]) for i in range(206)]
+
     def push_row(self, vals):
         """把 n 个点铺满 206 个格子。
 
         固件为了控制帧长会抽稀（FM_POINTS=206 时每 2 点取 1，n=103），
         所以这里必须按比例重采样，不能简单补零——否则半个屏幕全黑。
         """
-        n = len(vals)
-        if n == 0:
+        row = self._expand(vals)
+        if not row:
             return
-        if n == 206:
-            row = list(vals)
-        else:
-            row = [int(vals[min(n - 1, (i * n) // 206)]) for i in range(206)]
         self.rows.append(row)
 
         # 逐行重画：把旧的往下挤一行，最新一行放顶部
@@ -244,7 +260,57 @@ class App:
         st, spec, _ = self.store.snapshot()
         if spec and spec["ts"] != self.last_spec_ts:
             self.last_spec_ts = spec["ts"]
+            self._last_spec = spec
             self.push_row(spec["vals"])
+            self.redraw_plot()
+
+    def redraw_plot(self):
+        """最新一轮频谱的折线图：带频率轴/电平轴，并标出高于底噪+4的峰。"""
+        c = self.plot
+        c.delete("all")
+        w = int(c.cget("width"))
+        h = int(c.cget("height"))
+        x0, x1 = 34, w - 8
+        y0, y1 = 8, h - 18
+        for lv in (0, 5, 10, 15):
+            y = y1 - (y1 - y0) * lv / 15.0
+            c.create_line(x0, y, x1, y, fill="#1c2833")
+            c.create_text(x0 - 4, y, text="%d" % lv, fill="#8090a0",
+                          anchor="e", font=("Consolas", 7))
+        for f in range(88, 109, 2):
+            x = x0 + (x1 - x0) * (f * 10 - 875) / 205.0
+            c.create_line(x, y0, x, y1, fill="#16202a")
+            c.create_text(x, y1 + 8, text="%d" % f, fill="#8090a0",
+                          font=("Consolas", 7))
+        c.create_text(x1, y1 + 8, text="MHz", fill="#8090a0", anchor="e",
+                      font=("Consolas", 7))
+        spec = self._last_spec
+        if not spec:
+            return
+        vals = self._expand(spec.get("vals", []))
+        if len(vals) < 2:
+            return
+        floor = int(spec.get("floor", 0))
+        pts = []
+        for i, v in enumerate(vals):
+            x = x0 + (x1 - x0) * i / 205.0
+            y = y1 - (y1 - y0) * max(0, min(15, v)) / 15.0
+            pts.extend((x, y))
+        c.create_line(*pts, fill="#40d0ff", width=1)
+        for i, v in enumerate(vals):
+            if v <= floor + 4:
+                continue
+            if i > 0 and v < vals[i - 1]:
+                continue
+            if i < 205 and v <= vals[i + 1]:
+                continue
+            x = x0 + (x1 - x0) * i / 205.0
+            y = y1 - (y1 - y0) * max(0, min(15, v)) / 15.0
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, outline="#ffcc00",
+                          fill="#ffcc00")
+            c.create_text(x, max(y0 + 4, y - 10),
+                          text="%.1f" % (87.5 + i * 0.1),
+                          fill="#ffcc00", font=("Consolas", 7))
 
     def on_mouse(self, ev):
         """鼠标在瀑布图上移动 → 显示该列的频率和那一行的电平。"""
