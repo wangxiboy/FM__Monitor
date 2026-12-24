@@ -272,7 +272,18 @@ static void ui_render(void)
         }
         oled_printf(0u, 7u, "net:%s", net_state_str());
     }
-    oled_flush();
+    /* 整屏 1KB 走软 I²C 要 ~180ms（5us 延时下）；每 200ms tick 都刷会让
+     * UI 任务一圈拖到 ~400ms，导致按键轮询变慢、短按可能被漏掉（KEY2 按了
+     * 没反应的现象）。这里把刷屏限到 500ms 一次，按键/串口轮询恢复 ~200ms
+     * 一圈；示数变化本来就是秒级，屏幕看不出变慢。 */
+    {
+        static uint32_t last_flush_ms;
+        uint32_t now_ms = os_millis();
+        if ((now_ms - last_flush_ms) >= 500u) {
+            last_flush_ms = now_ms;
+            oled_flush();
+        }
+    }
 }
 
 static void ui_on_key(key_ev_t ev)
