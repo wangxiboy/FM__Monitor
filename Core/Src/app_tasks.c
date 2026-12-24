@@ -329,17 +329,14 @@ static void task_ui(void *arg)
         }
         app_console_poll();
 
-        /* 没有按键也能看全三页：每 6 秒自动翻一页；
-         * 出现新告警时立刻跳到第 2 页（告警页）给操作员看一次。 */
+        /* 翻页只由 KEY1 短按控制（按键已修好，不再自动轮播）；
+         * 只有“出现新告警”时会自动跳到第 3 页（告警页）给操作员看一次。 */
         {
             uint32_t now = os_millis();
             if (s_have_alarm && s_last_alarm.seq != s_alarm_seen_seq) {
                 s_alarm_seen_seq = s_last_alarm.seq;
                 s_ui_page = 2u;
                 s_page_ms = now;
-            } else if ((now - s_page_ms) >= 6000u) {
-                s_page_ms = now;
-                s_ui_page = (uint8_t)((s_ui_page + 1u) % 3u);
             }
         }
 
