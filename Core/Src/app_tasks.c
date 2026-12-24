@@ -293,27 +293,10 @@ static void ui_on_key(key_ev_t ev)
         s_ui_page = (uint8_t)((s_ui_page + 1u) % 3u);
         s_page_ms = os_millis();
         break;
-    case KEY1_LONG:
-        LOG_I("key1 long: request net config");
-        break;
     case KEY2_SHORT:
         app_request_scan();
         LOG_I("key2: scan now");
         break;
-    case KEY2_LONG: {
-        uint16_t i;
-        LOG_I("whitelist: %u entries", wl_count());
-        for (i = 0; i < wl_count(); i++) {
-            const wl_entry_t *w = wl_at(i);
-            if (w) {
-                LOG_I("  %u.%u MHz  %u..%u  st=%u  %02u-%02u  %s",
-                      FM_FREQ_TO_MHZ(w->freq), FM_FREQ_FRAC(w->freq),
-                      w->rssi_min, w->rssi_max, w->stereo,
-                      w->t_start, w->t_end, w->name);
-            }
-        }
-        break;
-    }
     default:
         break;
     }

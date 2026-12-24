@@ -1,10 +1,11 @@
 /*
- * bsp_key.c —— 按键扫描（轮询 + 消抖 + 长短按）
+ * bsp_key.c —— 按键扫描（轮询 + 消抖，仅短按）
  * ============================================================================
- * 状态机（每路按键独立）：
- *   IDLE ─按下(已消抖)─► DOWN ─持续 2s─► 触发 LONG（只触发一次）
- *                          │
- *                          └─松开─► 若未触发过 LONG，触发 SHORT ─► IDLE
+ * 状态机（每路按键独立，只有两个状态）：
+ *   IDLE ─稳定按下─► DOWN ─稳定松开─► 触发一次 SHORT ─► IDLE
+ *
+ * 只保留短按：长按（KEY1 长打日志 / KEY2 长打白名单）用不上，已去掉；
+ * 按住多久都只算一次短按，松手时触发。
  * ============================================================================
  */
 #define LOG_TAG "KEY"
@@ -18,14 +19,11 @@
 #if FM_ENABLE_KEY
 
 #define KEY_DEBOUNCE_MS   20u
-#define KEY_LONG_MS       2000u
 
 typedef struct {
-    uint8_t  pressed;       /* 消抖后的状态       */
+    uint8_t  pressed;       /* 消抖后的状态 */
     uint8_t  last_raw;
-    uint32_t t_change;      /* 状态变化时刻       */
-    uint32_t t_down;        /* 按下时刻           */
-    uint8_t  long_fired;
+    uint32_t t_change;      /* 状态变化时刻 */
 } key_ctx_t;
 
 static key_ctx_t s_key[2];
@@ -39,8 +37,6 @@ int key_init(void)
         s_key[i].pressed = 0u;
         s_key[i].last_raw = 1u;
         s_key[i].t_change = 0u;
-        s_key[i].t_down = 0u;
-        s_key[i].long_fired = 0u;
     }
     s_evt = KEY_EV_NONE;
     return APP_OK;
@@ -72,28 +68,10 @@ static void handle(key_ctx_t *k, uint8_t raw, uint8_t idx, uint32_t now)
 
     if (!raw && !k->pressed) {      /* 稳定按下 */
         k->pressed = 1u;
-        k->t_down = now;
-        k->long_fired = 0u;
-    } else if (raw && k->pressed) { /* 稳定松开 */
+    } else if (raw && k->pressed) { /* 稳定松开 → 短按事件 */
         k->pressed = 0u;
-        if (!k->long_fired) {
-            /* 轮询间隔约 200ms：如果“够 2 秒”的那一刻刚好落在两次轮询之间，
-             * 松开时才被采样到，long 分支没机会跑。这里补判：松开时按住时长
-             * 已经 ≥2s 就发 LONG，不当短按（否则长按会被误判成短按）。 */
-            if ((now - k->t_down) >= KEY_LONG_MS) {
-                s_evt = (idx == 0u) ? KEY1_LONG : KEY2_LONG;
-                LOG_D("key%u long (on release)", idx + 1u);
-            } else {
-                s_evt = (idx == 0u) ? KEY1_SHORT : KEY2_SHORT;
-                LOG_D("key%u short", idx + 1u);
-            }
-        }
-    } else if (!raw && k->pressed && !k->long_fired) {
-        if ((now - k->t_down) >= KEY_LONG_MS) {
-            k->long_fired = 1u;
-            s_evt = (idx == 0u) ? KEY1_LONG : KEY2_LONG;
-            LOG_D("key%u long", idx + 1u);
-        }
+        s_evt = (idx == 0u) ? KEY1_SHORT : KEY2_SHORT;
+        LOG_D("key%u short", idx + 1u);
     }
 }
 

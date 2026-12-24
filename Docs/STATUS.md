@@ -43,7 +43,7 @@
 | ESP8266 | `bsp_esp8266.c/.h` | 400 | ⏳ | AT 五状态机、双波特率探测、`+IPD` 定长；含 mock |
 | Flash | `bsp_flash.c/.h` | 104 | ⏳ | 页擦写 + CRC16/32，越界断言 |
 | OLED | `bsp_oled.c/.h` + `oled_font.c` | 292 | ⏳ | SSD1306 软件 I²C，1KB 显存，字库自动生成 |
-| 按键 | `bsp_key.c/.h` | 91 | ⏳ | 20ms 消抖 + 长短按 |
+| 按键 | `bsp_key.c/.h` | 91 | ⏳ | 20ms 消抖 + 短按 |
 | 音频采集 | `bsp_audio.c/.h` | 69 | 🟡 | 采集逻辑完整，但 `FM_ENABLE_AUDIO=0` 走桩 |
 | SD 卡 | `bsp_sdcard.c/.h` | 216 | ⚪ | 本项目不使用（`FM_ENABLE_SD=0`），代码留作扩展 |
 

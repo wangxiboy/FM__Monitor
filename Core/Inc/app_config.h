@@ -80,7 +80,7 @@
 /* ------------------------------------------------------------ 引脚 */
 #define FM_PIN_LED_RUN          13u     /* PC13 心跳 1Hz                  */
 #define FM_PIN_LED_ALARM        5u      /* PB5  告警常亮                  */
-#define FM_PIN_KEY1             0u      /* PB0  短按切页 / 长按配网       */
+#define FM_PIN_KEY1             0u      /* PB0  短按切页                  */
 #define FM_PIN_KEY2             1u      /* PB1  短按立即扫描              */
 #define FM_PIN_I2C_SCL          6u      /* PB6  I2C1 SCL → TEA5767        */
 #define FM_PIN_I2C_SDA          7u      /* PB7  I2C1 SDA → TEA5767        */
