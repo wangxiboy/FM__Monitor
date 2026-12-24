@@ -229,8 +229,8 @@ static void exec(char *line)
     memset(&c, 0, sizeof(c));
 
     if (strcmp(verb, "HELP") == 0) {
-        LOG_I("cmds: HELP STATUS SCAN DUMP THR PERIOD TUNE MODE BUILD CAND COMMIT "
-              "WL WSAVE WLOAD WLCLEAR LOG LOGCLR DBG NET NETSTAT RESET");
+        LOG_I("cmds: HELP STATUS SCAN DUMP THR PERIOD TUNE MODE BUILD MONITOR "
+              "CAND COMMIT WL WSAVE WLOAD WLCLEAR LOG LOGCLR DBG NET NETSTAT RESET");
     } else if (strcmp(verb, "STATUS") == 0) {
         cmd_status();
     } else if (strcmp(verb, "MODE") == 0) {
@@ -244,6 +244,14 @@ static void exec(char *line)
         c.ts = mid_time_now();
         (void)app_post_cmd(&c);
         LOG_I("-> BUILD mode requested (alarms off, statistics reset)");
+    } else if (strcmp(verb, "MONITOR") == 0) {
+        cmd_t c;
+        c.cmd = CMD_MONITOR_MODE;
+        c.arg8 = 0u;
+        c.arg16 = 0u;
+        c.ts = mid_time_now();
+        (void)app_post_cmd(&c);
+        LOG_I("-> MONITOR mode requested (uses current whitelist)");
     } else if (strcmp(verb, "CAND") == 0) {
         int32_t pct = 0;
         if (tok_num(&p, &pct) && pct > 0) {
