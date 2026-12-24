@@ -113,7 +113,11 @@ uint8_t mid_judge_point(const spectrum_t *s, uint16_t f10, uint8_t rssi,
         if (wl_find((uint16_t)(f10 - 1u)) == NULL &&
             wl_find((uint16_t)(f10 + 1u)) == NULL &&
             rssi > floor_thr) {
-            score += 3u;
+            /* +4 分 = 单独就能达到默认门限（FM_ALARM_THRESHOLD=4）：
+             * “不在白名单 + 高于底噪 + 独立峰” 本身就是黑台的主证据，
+             * 再加偏频/夜间/多轮命中就是加固。以前给 3 分、门限却是 6，
+             * 导致一个新台在白天/夜间都到不了门限（要演示得先 THR 3）。 */
+            score += 4u;
             r |= ALARM_R_NOT_IN_WL;
         }
         if (mid_time_is_night()) {
@@ -126,9 +130,9 @@ uint8_t mid_judge_point(const spectrum_t *s, uint16_t f10, uint8_t rssi,
             score += 2u;
             r |= ALARM_R_LEVEL_JUMP;
         }
-        /* 该停播的时段还在播：这是"冒用合法频点"最强的一条证据 */
+        /* 该停播的时段还在播：这是"冒用合法频点"最强的一条证据，单独可报警 */
         if (!mid_time_in_window(w->t_start, w->t_end) && rssi > floor_thr) {
-            score += 2u;
+            score += 4u;
             r |= ALARM_R_NIGHT;
         }
         /* 低于基线属于正常（夜间降功率），不加分也不告警 */

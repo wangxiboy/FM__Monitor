@@ -46,7 +46,7 @@
 /* -------------------------------------------------------- 判决阈值 */
 #define FM_NOISE_FLOOR_PCT      30u     /* 噪声底取 30% 分位             */
 #define FM_THR_MARGIN           4u      /* 门限 = 噪声底 + 4 级          */
-#define FM_ALARM_THRESHOLD      6u      /* 风险分 ≥ 6 出告警             */
+#define FM_ALARM_THRESHOLD      4u      /* 风险分 ≥ 4 出告警（单条主判据即可触发）*/
 #define FM_HIT_NEEDED           3u      /* 连续 3 轮命中才升级 ALARM     */
 #define FM_HIT_CLEAR            5u      /* 连续 5 轮未命中才 CLOSED      */
 #define FM_LEVEL_JUMP           4u      /* 高于白名单上限 4 级 = 突变    */
