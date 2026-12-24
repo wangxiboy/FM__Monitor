@@ -23,6 +23,7 @@ static uint8_t  s_state[FM_POINTS];
 static uint8_t  s_miss[FM_POINTS];
 static uint16_t s_seq;
 static uint8_t  s_threshold = FM_ALARM_THRESHOLD;
+static uint8_t  s_hit_needed = FM_HIT_NEEDED;   /* 连中几轮升级 ALARM（HITS 可改）*/
 static uint16_t s_active_cnt;
 
 static inline int idx_of(uint16_t f10)
@@ -41,7 +42,18 @@ int alarm_init(void)
     s_seq = 0u;
     s_active_cnt = 0u;
     s_threshold = FM_ALARM_THRESHOLD;
+    s_hit_needed = FM_HIT_NEEDED;
     return APP_OK;
+}
+
+void alarm_set_hit_needed(uint8_t n)
+{
+    s_hit_needed = (uint8_t)((n < 1u) ? 1u : ((n > 9u) ? 9u : n));
+}
+
+uint8_t alarm_hit_needed(void)
+{
+    return s_hit_needed;
 }
 
 uint8_t alarm_hit_count(uint16_t f10)
@@ -123,7 +135,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
             if (s_hit[i] < 255u) {
                 s_hit[i]++;
             }
-            if (s_hit[i] >= FM_HIT_NEEDED) {
+            if (s_hit[i] >= s_hit_needed) {
                 s_state[i] = ALARM_ST_ALARM;
                 s_active_cnt++;
                 fill_out(out, f10, rssi, score, reason, ALARM_ST_ALARM);
@@ -164,7 +176,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
             if (s_hit[i] < 255u) {
                 s_hit[i]++;
             }
-            if (s_hit[i] >= FM_HIT_NEEDED) {
+            if (s_hit[i] >= s_hit_needed) {
                 s_state[i] = ALARM_ST_ALARM;
                 s_active_cnt++;
                 fill_out(out, f10, rssi, score, reason, ALARM_ST_ALARM);

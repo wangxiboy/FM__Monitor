@@ -229,7 +229,7 @@ static void exec(char *line)
     memset(&c, 0, sizeof(c));
 
     if (strcmp(verb, "HELP") == 0) {
-        LOG_I("cmds: HELP STATUS SCAN DUMP THR PERIOD TUNE MODE BUILD MONITOR "
+        LOG_I("cmds: HELP STATUS SCAN DUMP THR HITS PERIOD TUNE MODE BUILD MONITOR "
               "CAND COMMIT WL WSAVE WLOAD WLCLEAR LOG LOGCLR DBG NET NETSTAT RESET");
     } else if (strcmp(verb, "STATUS") == 0) {
         cmd_status();
@@ -293,6 +293,16 @@ static void exec(char *line)
             LOG_I("threshold -> %u", c.arg8);
         } else {
             LOG_W("usage: THR <1-15>");
+        }
+    } else if (strcmp(verb, "HITS") == 0) {
+        int32_t v;
+        if (tok_num(&p, &v)) {
+            c.cmd = CMD_SET_HITS;
+            c.arg8 = (uint8_t)CLAMP(v, 1, 9);
+            (void)app_post_cmd(&c);
+            LOG_I("hits needed -> %u", c.arg8);
+        } else {
+            LOG_W("usage: HITS <1-9>  (default 3; HITS 1 = alarm on first hit)");
         }
     } else if (strcmp(verb, "PERIOD") == 0) {
         int32_t v;

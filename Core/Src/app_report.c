@@ -20,6 +20,7 @@
 #include "os_port.h"
 
 #include "bsp_esp8266.h"
+#include "mid_alarm.h"
 #include "mid_judge.h"
 #include "mid_log_ring.h"
 #include "mid_net_at.h"
@@ -66,8 +67,9 @@ void app_report_status(app_emit_fn emit)
     emitf(emit, "scan   : period %u s, last %lu ms, at %u.%u MHz",
           mid_scan_period(), (unsigned long)mid_scan_last_cost_ms(),
           FM_FREQ_TO_MHZ(mid_scan_progress()), FM_FREQ_FRAC(mid_scan_progress()));
-    emitf(emit, "judge  : threshold %u, build rounds %u, candidates %u",
-          mid_judge_threshold(), wlb_rounds(), wlb_cand_count());
+    emitf(emit, "judge  : threshold %u, hits %u, build rounds %u, candidates %u",
+          mid_judge_threshold(), alarm_hit_needed(), wlb_rounds(),
+          wlb_cand_count());
     emitf(emit, "log    : %u/%u records, %u page(s)",
           log_ring_count(), log_ring_capacity(), ls.pages_used);
     emitf(emit, "net    : %s, tx %lu rx %lu err %lu reconn %lu",
