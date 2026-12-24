@@ -71,7 +71,7 @@ table(doc, ["模块", "文件 / 行数", "职责", "状态"], [
     ["ESP8266", "bsp_esp8266.c/.h  437", "AT 五状态机、双波特率探测、+IPD 定长、静默死链检测、配网落盘", "完整"],
     ["OLED", "bsp_oled.c/.h  192\n+ Core/Src/oled_font.c 100", "SSD1306 软件 I²C、1KB 显存、6×8 字库（脚本生成）", "完整"],
     ["Flash", "bsp_flash.c/.h  104", "内部 Flash 页擦写、CRC16/32、越界断言", "完整"],
-    ["按键", "bsp_key.c/.h  91", "20ms 消抖、短按/长按", "完整"],
+    ["按键", "bsp_key.c/.h  91", "20ms 消抖、仅短按", "完整"],
     ["音频", "bsp_audio.c/.h  69", "ADC 8kHz + DMA 双缓冲回调", "🟡 开关默认关"],
     ["SD 卡", "bsp_sdcard.c/.h  216", "SPI 扇区读写（本项目不使用，FM_ENABLE_SD=0 已空桩）", "⚪ 不启用"],
 ], [2.2, 5.0, 7.4, 1.8], size=8.5, first_col_bold=True)
