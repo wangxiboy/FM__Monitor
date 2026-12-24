@@ -334,7 +334,7 @@ static void task_ui(void *arg)
             uint8_t m = key_raw_mask();
             if (m != last_mask) {
                 last_mask = m;
-                LOG_I("key raw mask -> %u (bit0=PB0/KEY1 bit1=PB1/KEY2, 1=按下)",
+                LOG_I("key raw mask -> %u (bit0=PB0/KEY1 bit1=PB1/KEY2, 1=pressed)",
                       (unsigned)m);
             }
         }
