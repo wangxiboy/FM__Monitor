@@ -328,6 +328,17 @@ static void task_ui(void *arg)
         s_hb[HB_UI]++;
         key_poll();
         {
+            /* 按键调试：电平变化就打一行（按下/松开各一次），
+             * 用来判断"按了没反应"是电平没变（接线）还是事件没触发（软件）。 */
+            static uint8_t last_mask;
+            uint8_t m = key_raw_mask();
+            if (m != last_mask) {
+                last_mask = m;
+                LOG_I("key raw mask -> %u (bit0=PB0/KEY1 bit1=PB1/KEY2, 1=按下)",
+                      (unsigned)m);
+            }
+        }
+        {
             key_ev_t ev = key_get();
             if (ev != KEY_EV_NONE) {
                 ui_on_key(ev);
