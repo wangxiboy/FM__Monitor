@@ -122,6 +122,7 @@ typedef enum {
     CMD_GET_STATUS  = 14,   /* 请求状态报告（回 TXT 帧）                 */
     CMD_GET_CAND    = 15,   /* 请求候选表（回 TXT 帧）                   */
     CMD_MONITOR_MODE = 16,  /* 不重建库，直接用现有白名单进监测模式      */
+    CMD_SET_HITS    = 17,   /* arg8 = 连中几轮升级 ALARM（1~9）          */
 } cmd_id_t;
 
 typedef struct {

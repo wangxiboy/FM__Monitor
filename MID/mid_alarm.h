@@ -31,6 +31,10 @@ uint8_t  alarm_hit_count(uint16_t f10);
 void     alarm_set_threshold(uint8_t thr);
 uint8_t  alarm_state_at(uint16_t f10);
 
+/* 连中几轮才升级 ALARM（默认 FM_HIT_NEEDED=3；HITS 命令可改，演示可设 1） */
+void     alarm_set_hit_needed(uint8_t n);
+uint8_t  alarm_hit_needed(void);
+
 uint16_t alarm_next_seq(void);
 uint16_t alarm_active_count(void);
 void     alarm_clear_all(void);

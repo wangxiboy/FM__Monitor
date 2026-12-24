@@ -483,6 +483,10 @@ static void handle_cmd(const cmd_t *c)
         mid_judge_set_threshold(c->arg8);
         LOG_I("threshold -> %u", c->arg8);
         break;
+    case CMD_SET_HITS:
+        alarm_set_hit_needed(c->arg8);
+        LOG_I("hits needed -> %u", alarm_hit_needed());
+        break;
     case CMD_SET_PERIOD:
         mid_scan_set_period(c->arg16);
         LOG_I("scan period -> %u s", c->arg16);
