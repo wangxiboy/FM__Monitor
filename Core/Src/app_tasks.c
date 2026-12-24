@@ -157,10 +157,21 @@ static void task_judge(void *arg)
             (void)net_send_alarm(&list[i]);
             os_wdg_feed();
             (void)os_queue_put(s_alarm_q, &list[i], 0u);
-            hw_led_alarm(1);
         }
         if (n) {
-            LOG_I("alarm handled: ring=%u record(s)", log_ring_count());
+            /* 告警灯：只要有频点还处于 ALARM 状态就亮；全部 CLOSED（信号消失）
+             * 就灭——否则恢复后灯会一直亮着。 */
+            uint16_t f;
+            uint8_t any_alarm = 0u;
+            for (f = FM_FREQ_MIN; f <= FM_FREQ_MAX; f++) {
+                if (alarm_state_at(f) == ALARM_ST_ALARM) {
+                    any_alarm = 1u;
+                    break;
+                }
+            }
+            hw_led_alarm(any_alarm);
+            LOG_I("alarm handled: ring=%u record(s), active=%u",
+                  log_ring_count(), (unsigned)any_alarm);
             os_event_set(s_evt, EVT_ALARM_NEW);
         }
     }
