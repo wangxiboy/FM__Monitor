@@ -201,7 +201,7 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 | `STATUS` | 时间/网络/白名单/日志/内存全打印 |
 | `SCAN` | 立即扫一轮 |
 | `DUMP` | 把最近一轮频谱打成 CSV（贴 Excel 就能画图） |
-| `THR 6` | 改判定门限（1~15） |
+| `THR 4` | 改判定门限（1~15；**默认 4**） |
 | `PERIOD 30` | 改扫描周期（秒；**默认 30s**，单轮扫描约 4.5s） |
 | `TUNE 934` | “听台”模式：TEA5767 停在 93.4MHz、暂停自动扫描（耳机插模块 LOUT/ROUT 可听）；`TUNE 0` 或 `SCAN` 退出 |
 | `WL` | 列出白名单 |

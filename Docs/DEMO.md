@@ -57,7 +57,7 @@ I/TIME  time synced, unix=...
 1. 指右栏 **节点状态**：
    - `节点 : 1`、`最后收包 : 0.x s 前`、`CRC 错 : 0`、`噪声底 : 5`
    - `帧数 : ... (SPEC x / HB y)` 持续增长
-   - 下面还有解析出的 `模式 : MONITOR, wl 5 entries`、`扫描 : period 30 s, last 4531 ms`、`判定 : threshold 6` …
+   - 下面还有解析出的 `模式 : MONITOR, wl 5 entries`、`扫描 : period 30 s, last 4531 ms`、`判定 : threshold 4` …
 2. 指 **瀑布图**：横轴 87.5~108 MHz，每 30 秒多一行；5 条竖直亮线就是 5 个台；悬停鼠标能读 `xx.x MHz 电平 N 级`。
 3. 点 **`看状态 STATUS`** → 下方“节点回传”出现 10 行状态文本。
 4. 点 **`看白名单`** → 5 行合法频道（频率/场强范围/时段）。
@@ -70,27 +70,24 @@ I/TIME  time synced, unix=...
 串口依次敲：
 
 ```
-THR 3
-WL DEL 963
+WL DEL 963 （默认门限 4 已够：不在白名单 = +4 分）
 ```
 
 看到：
 
 ```
-I/CON   threshold -> 3
-I/APP   threshold -> 3
 I/CON   deleted 963 (wl=4), remember: WSAVE
 ```
 
 **不要敲 WSAVE**。然后等 3 轮（默认 30 s 一轮，约 1.5~2 分钟；嫌慢可连点上位机「立即扫描」 3 次，间隔 ≥6 秒）。第 3 轮后串口出现：
 
 ```
-I/ALARM ALARM 96.4 MHz  level=.. score=3 reason=0x01 hit=3
+I/ALARM ALARM 96.4 MHz  level=.. score=4 reason=0x01 hit=3
 I/APP   alarm handled: ring=1 record(s)
 ```
 
 同时：
-- 上位机 **告警列表** 新增一行：`HH:MM:SS  96.4MHz  lv12  score 3  不在白名单  seq=1`
+- 上位机 **告警列表** 新增一行：`HH:MM:SS  96.4MHz  lv12  score 4  不在白名单  seq=1`
 - 帧数 `EVT` +1、`告警数 : 1`
 - 板子 **PB5 告警灯亮**
 - OLED 自动跳到 3/3 告警页
@@ -115,7 +112,7 @@ LOG 5
 
 ```
 WLOAD
-THR 6
+THR 4
 ```
 
 - `WLOAD` → `reloaded, wl=5`（96.3 回到白名单）
@@ -123,11 +120,11 @@ THR 6
 
 ## 7.（可选，需车载 MP3 发射器）真信号注入
 
-- 串口 `THR 3`；
+- 串口 `THR 4`；
 - 车载 MP3 发射器设 98.7 MHz、放音乐，屏蔽盒内靠近 TEA5767 天线；
 - 3 轮后 `I/ALARM ALARM 98.7 MHz ... hit=3` → 上位机告警列表出现 98.7 MHz；
 - 关掉发射器，5 轮后 closed；
-- 恢复 `THR 6`。
+- 恢复 `THR 4`。
 
 ## 8. 收尾：报关键数字
 
@@ -137,7 +134,7 @@ THR 6
 | 扫描周期 | 默认 30 s（`PERIOD` 可调 10~3600 s） |
 | 场强分辨率 | 4 位 0~15 级（TEA5767） |
 | 白名单 | 5 个台：87.7 / 93.4 / 95.1 / 95.6 / 96.3 MHz，lv 10~15 |
-| 告警 | 判据：不在白名单 +3、偏频 +2、夜间 +1、突变 +2、多轮 +2；连 3 轮命中升级 ALARM，连 5 轮未命中 CLOSED |
+| 告警 | 判据：不在白名单 +4、偏频 +2、夜间 +1、突变 +2、多轮 +2；门限默认 4；连 3 轮命中升级 ALARM，连 5 轮未命中 CLOSED |
 | 资源 | Flash ~44 KB / 56 KB；RAM ~20.4 KB / 20 KB 上限（FreeRTOS 堆 9.5 KB）|
 | 代码 | 固件 ~7.7k 行 + 上位机 ~0.7k 行；git 30+ commits |
 | 未做/限制（如实说） | 24 h 长跑尚未跑完；SD/音频取证未启用；无多点协同；按键/OLED 是附加 |
@@ -147,7 +144,7 @@ THR 6
 | 情况 | 命令 |
 |---|---|
 | 白名单被误删/改乱 | `WLOAD`（读回 Flash） |
-| 门限改乱 | `THR 6` |
+| 门限改乱 | `THR 4` |
 | 周期改乱 | `PERIOD 30` |
 | 模式不对 | 点 `① 进入建库期` 重新建库，或重启（模式位在 Flash） |
 | 串口无反应 | 确认 115200/发送新行；重启串口工具 |
