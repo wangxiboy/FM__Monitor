@@ -522,6 +522,15 @@ static void handle_cmd(const cmd_t *c)
         }
         break;
     }
+    case CMD_MONITOR_MODE:
+        if (wl_count() == 0u) {
+            LOG_W("MONITOR refused: whitelist empty (build first)");
+        } else {
+            s_mode = FM_MODE_MONITOR;
+            (void)db_mode_set(FM_MODE_MONITOR);
+            LOG_I("mode -> MONITOR, wl %u entries", wl_count());
+        }
+        break;
     case CMD_WL_SAVE:
         (void)db_save();
         break;
