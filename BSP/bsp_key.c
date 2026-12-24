@@ -77,8 +77,16 @@ static void handle(key_ctx_t *k, uint8_t raw, uint8_t idx, uint32_t now)
     } else if (raw && k->pressed) { /* 稳定松开 */
         k->pressed = 0u;
         if (!k->long_fired) {
-            s_evt = (idx == 0u) ? KEY1_SHORT : KEY2_SHORT;
-            LOG_D("key%u short", idx + 1u);
+            /* 轮询间隔约 200ms：如果“够 2 秒”的那一刻刚好落在两次轮询之间，
+             * 松开时才被采样到，long 分支没机会跑。这里补判：松开时按住时长
+             * 已经 ≥2s 就发 LONG，不当短按（否则长按会被误判成短按）。 */
+            if ((now - k->t_down) >= KEY_LONG_MS) {
+                s_evt = (idx == 0u) ? KEY1_LONG : KEY2_LONG;
+                LOG_D("key%u long (on release)", idx + 1u);
+            } else {
+                s_evt = (idx == 0u) ? KEY1_SHORT : KEY2_SHORT;
+                LOG_D("key%u short", idx + 1u);
+            }
         }
     } else if (!raw && k->pressed && !k->long_fired) {
         if ((now - k->t_down) >= KEY_LONG_MS) {
