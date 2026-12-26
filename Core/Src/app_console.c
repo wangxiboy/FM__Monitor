@@ -40,6 +40,7 @@
 #include "mid_station_db.h"
 #include "mid_log_ring.h"
 #include "mid_scan.h"
+#include "mid_alarm.h"
 #include "mid_judge.h"
 #include "mid_time.h"
 #include "mid_net_at.h"
@@ -229,7 +230,7 @@ static void exec(char *line)
     memset(&c, 0, sizeof(c));
 
     if (strcmp(verb, "HELP") == 0) {
-        LOG_I("cmds: HELP STATUS SCAN DUMP THR HITS PERIOD TUNE MODE BUILD MONITOR "
+        LOG_I("cmds: HELP STATUS SCAN DUMP THR HITS PERIOD TUNE ALM MODE BUILD MONITOR "
               "CAND COMMIT WL WSAVE WLOAD WLCLEAR LOG LOGCLR DBG NET NETSTAT RESET");
     } else if (strcmp(verb, "STATUS") == 0) {
         cmd_status();
@@ -325,6 +326,18 @@ static void exec(char *line)
             }
         } else {
             LOG_W("usage: TUNE <freq*10>  e.g. TUNE 934 ; TUNE 0 = exit");
+        }
+    } else if (strcmp(verb, "ALM") == 0) {
+        int32_t v;
+        if (tok_num(&p, &v)) {
+            static const char *nm[4] = {"IDLE", "SUSPECT", "ALARM", "CLOSED"};
+            uint8_t st = alarm_state_at((uint16_t)v);
+            LOG_I("alarm %u.%u MHz: state=%u(%s) hit=%u",
+                  FM_FREQ_TO_MHZ((uint16_t)v), FM_FREQ_FRAC((uint16_t)v),
+                  (unsigned)st, (st < 4u) ? nm[st] : "?",
+                  alarm_hit_count((uint16_t)v));
+        } else {
+            LOG_W("usage: ALM <freq*10>  e.g. ALM 934");
         }
     } else if (strcmp(verb, "WL") == 0) {
         char sub[8];

@@ -237,6 +237,11 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
         }
 
         s_stat.candidates++;
+        /* 诊断用 INFO 日志：每轮给每个过门限的频点打一行，
+         * 现场能直接看到“判定在跑、分数多少、hit 到几了”。 */
+        LOG_I("CAND %u.%u MHz  score=%u  rsn=0x%02x  hit=%u (before)",
+              FM_FREQ_TO_MHZ(f), FM_FREQ_FRAC(f), score, reason,
+              alarm_hit_count(f));
 
         if (alarm_step(f, rssi, score, reason, &one) != 0) {
             if (n < max) {

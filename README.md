@@ -203,6 +203,7 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 | `DUMP` | 把最近一轮频谱打成 CSV（贴 Excel 就能画图） |
 | `THR 4` | 改判定门限（1~15；**默认 4**） |
 | `HITS 1` | 改“连中几轮升级 ALARM”（1~9；**默认 3 轮**）。演示想立刻出告警可设 1，之后 `HITS 3` 改回 |
+| `ALM 934` | 查 93.4 MHz 当前的告警状态（IDLE/SUSPECT/ALARM/CLOSED）与命中计数（诊断用） |
 | `PERIOD 30` | 改扫描周期（秒；**默认 30s**，单轮扫描约 4.5s） |
 | `TUNE 934` | “听台”模式：TEA5767 停在 93.4MHz、暂停自动扫描（耳机插模块 LOUT/ROUT 可听）；`TUNE 0` 或 `SCAN` 退出 |
 | `MONITOR` | 不重建库，直接用现有白名单切回监测模式（=跳过等待 6 轮；白名单为空会拒绝） |
