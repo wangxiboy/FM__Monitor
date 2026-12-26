@@ -46,6 +46,7 @@ ASSET_UI = os.path.join(ASSETS, "ui_screenshot.png")
 ASSET_WL = os.path.join(ASSETS, "whitelist.png")
 ASSET_UI_BUILD = os.path.join(ASSETS, "ui_build.png")
 ASSET_UI_ALARM = os.path.join(ASSETS, "ui_alarm.png")
+ASSET_OLED_ALARM = os.path.join(ASSETS, "oled_alarm.jpg")
 shutil.copyfile(src_wiring, ASSET_WIRING)
 shutil.copyfile(src_oled, ASSET_OLED)
 shutil.copyfile(src_ui, ASSET_UI)
@@ -242,7 +243,7 @@ def header(s, title, sub=None, idx=None):
         tb(s, 0.86, 0.98, 11.8, 0.34, sub, 12.5, False, MUTED)
     if idx is not None:
         tb(s, 0.6, 7.06, 6.0, 0.28, "FM 黑电台智能监测系统 · 题目 C", 8.5, color=FAINT)
-        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 17" % idx, 8.5, color=FAINT,
+        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 18" % idx, 8.5, color=FAINT,
            align=PP_ALIGN.RIGHT)
 
 def code_block(s, x, y, w, h, text, size=11.5, color="0F766E", bg="F1F5F9"):
@@ -581,7 +582,7 @@ tb(s, 7.95, 4.9, 4.85, 1.5,
 
 # ================================================================ 11 功能2 实证
 s = add_slide()
-header(s, "功能 2：告警实证（等价模拟 · 真实扫描数据）", "把 96.3 从白名单删掉（只删 RAM）= 出现一个白名单外频点", 12)
+header(s, "功能 2：告警实证（等价模拟 · 真实扫描数据）", "删掉白名单里一个台（只删 RAM）= 出现一个白名单外频点（96.3 或 93.4 实测）", 12)
 code_block(s, 0.6, 1.5, 6.4, 2.6,
            "THR 4\nWL DEL 963\n...\nI/ALARM ALARM 96.4 MHz  level=13  score=4\n"
            "        reason=0x01  hit=3\nI/APP   alarm handled: ring=1 record(s), active=1\n...\n"
@@ -611,9 +612,32 @@ tb(s, 7.52, 5.76, 5.05, 1.08,
    "状态机四态实测通过：IDLE→SUSPECT(hit1)→ALARM(hit3)→CLOSED(连失 5 轮)。",
    8.6, False, "78350F", ls=1.3)
 
+# ================================================================ 13 告警现场实拍
+s = add_slide()
+header(s, "告警现场：OLED 告警页 + 告警灯（实拍）", "删 93.4 后连中 3 轮 → 屏幕自动跳到 3/3 告警页；红圈处为告警灯", 13)
+s.shapes.add_picture(ASSET_OLED_ALARM, Inches(0.55), Inches(1.35), width=Inches(6.55))
+tb(s, 0.58, 6.5, 6.6, 0.3, "现场照片：OLED 3/3 告警页 + 告警灯（PB5 亮）", 9.5, False, FAINT)
+tx = 7.55
+tb(s, tx, 1.42, 5.2, 0.35, "屏幕上的内容（逐项对照）", 12, True, MUTED)
+rows = [
+    ("LAST ALARM 3/3", "出现新告警 → 自动跳到第 3/3 告警页"),
+    ("freq 93.4 MHz", "可疑频点（把 93.4 从白名单删掉后出现）"),
+    ("rssi 13", "场强 13 级"),
+    ("score 4", "风险分 4 ≥ 门限 4"),
+    ("reason 0x01", "判据位 0x01 = 不在白名单"),
+    ("seq 1   net:ONLINE", "告警序号；ESP 在线，EVT 已上报上位机"),
+]
+yy = 1.9
+for k, v in rows:
+    tb(s, tx, yy, 5.2, 0.3, k, 11, True, ACCENT, font=MONO)
+    tb(s, tx, yy + 0.32, 5.2, 0.3, v, 9.6, False, TEXT)
+    yy += 0.75
+tb(s, tx, 6.45, 5.2, 0.5,
+   "与上位机告警列表、串口 ALARM 行、Flash 日志记录为同一事件", 9.2, False, MUTED)
+
 # ================================================================ 12 功能3 通信与上位机
 s = add_slide()
-header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 13)
+header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 14)
 chain = ["RESET", "WAIT_AT", "JOIN", "TCP", "ONLINE", "BACKOFF"]
 for i, c in enumerate(chain):
     bx = 0.6 + i * 1.07
@@ -644,7 +668,7 @@ tb(s, 7.3, 5.32, 5.45, 0.3, "ui.py 运行截图：瀑布图（每轮一行）+ �
 
 # ================================================================ 13 可靠性
 s = add_slide()
-header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 14)
+header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 15)
 tiles2 = [
     ("看门狗 2 s", "独立 IWDG；MON 任务每 1 s 喂狗\n告警路径显式喂狗，防长操作复位"),
     ("双缓冲快照", "扫描写下一块，判定读上一块\n临界区只做拷贝，绝不 I/O"),
@@ -669,7 +693,7 @@ tb(s, 0.62, 6.45, 12.1, 0.4,
 
 # ================================================================ 14 工作量与验收
 s = add_slide()
-header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 15)
+header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 16)
 nums2 = [
     ("7.7k", "行自写固件（APP+MID+BSP+PORT）"),
     ("0.9k", "行 PC 上位机 Python"),
@@ -697,7 +721,7 @@ tb(s, 0.62, 6.55, 12.1, 0.4,
 
 # ================================================================ 15 演示流程
 s = add_slide()
-header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 16)
+header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 17)
 demo = [
     ("1", "上电自检", "串口：TEA5767 OK · db: 6 entries flags=0x0001 · online · time synced", "10 s"),
     ("2", "按键 + OLED", "KEY1 翻三页：1/3 状态 · 2/3 频谱柱状图 · 3/3 最近告警；KEY2 立即扫描", "1 min"),
