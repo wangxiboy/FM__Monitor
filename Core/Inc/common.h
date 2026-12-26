@@ -90,6 +90,9 @@ typedef enum {
 #define ALARM_R_IF_OFFSET   BIT(4)  /* IF 计数偏离，频偏指纹           +2 */
 #define ALARM_R_MULTI_HIT   BIT(5)  /* 连续多轮命中                   +2 */
 
+/* 告警状态机按 0.2 MHz 通道跟踪：93.3/93.4 是同一通道（平顶两 bin 抖动不拆状态） */
+#define FM_ALARM_CH         ((FM_POINTS + 1u) / 2u)
+
 typedef struct {
     uint32_t ts;            /* 首次发现时刻（秒）                        */
     uint16_t freq;          /* 可疑频点 0.1MHz                           */

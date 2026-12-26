@@ -18,9 +18,9 @@
 #include "os_port.h"
 #include "log.h"
 
-static uint8_t  s_hit[FM_POINTS];
-static uint8_t  s_state[FM_POINTS];
-static uint8_t  s_miss[FM_POINTS];
+static uint8_t  s_hit[FM_ALARM_CH];
+static uint8_t  s_state[FM_ALARM_CH];
+static uint8_t  s_miss[FM_ALARM_CH];
 static uint16_t s_seq;
 static uint8_t  s_threshold = FM_ALARM_THRESHOLD;
 static uint8_t  s_hit_needed = FM_HIT_NEEDED;   /* 连中几轮升级 ALARM（HITS 可改）*/
@@ -31,7 +31,7 @@ static inline int idx_of(uint16_t f10)
     if (f10 < FM_FREQ_MIN || f10 > FM_FREQ_MAX) {
         return -1;
     }
-    return (int)(f10 - FM_FREQ_MIN);
+    return (int)((f10 - FM_FREQ_MIN) / 2u);   /* 0.2 MHz 通道 */
 }
 
 int alarm_init(void)
