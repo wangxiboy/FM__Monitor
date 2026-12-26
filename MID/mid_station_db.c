@@ -3,7 +3,7 @@
  * ============================================================================
  * 页布局（每页 1KB）：
  *   [0..15]   页头 {magic 'WL02', seq, count, crc16, flags, rsvd}
- *   [16..655] 条目数组，最多 40 条 × 16B = 640B
+ *   [16..335] 条目数组，最多 20 条 × 16B = 320B
  *   [656..731] 网络配置块（76B）：SSID/密码/服务器 IP/端口
  *   [732..1023] 余量
  *
@@ -34,7 +34,10 @@
 
 /* 网络配置块：紧跟在条目区之后的空闲区 */
 #define NET_MAGIC       0x4E433031u         /* 'NC01' */
-#define NET_BLOCK_OFF   (WL_HDR_SIZE + FM_WL_MAX * sizeof(wl_entry_t))
+/* 网络配置块偏移固定为 16 + 40*16 = 656（旧固件的条目区按 40 条算）。
+ * 这样把 FM_WL_MAX 调小（20）后，Flash 里已存的网络配置仍在原地址，
+ * 刷固件不会把 Wi-Fi 配置弄丢。 */
+#define NET_BLOCK_OFF   (WL_HDR_SIZE + 40u * sizeof(wl_entry_t))
 
 typedef struct {
     uint32_t magic;

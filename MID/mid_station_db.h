@@ -36,7 +36,8 @@ void wl_clear(void);
 int  wl_load_default(void);
 
 /* ---- 网络配置（SSID/密码/服务器）也与白名单同页保存 ----
- * 白名单最多 40 条 × 16B = 640B，页里还有 368B 空闲，正好放这一块。
+ * 白名单最多 20 条 × 16B = 320B；网络配置块固定在页内 656 偏移处
+ * （按旧版 40 条的布局算，调小 FM_WL_MAX 不会让已存配置失效）。
  * 好处：配网参数自动获得 A/B 双页 + CRC 的掉电保护，不用另开一页 Flash。 */
 #define DB_NET_SSID_LEN  24
 #define DB_NET_PASS_LEN  24
