@@ -61,7 +61,7 @@
 #define FM_TZ_OFFSET_H          8u
 
 /* ------------------------------------------------------------ 容量 */
-#define FM_WL_MAX               20u     /* 白名单最多 20 条 × 16B = 320B */
+#define FM_WL_MAX               40u     /* 白名单最多 40 条 × 16B = 640B */
 #define FM_ALARM_Q_LEN          8u
 #define FM_CMD_Q_LEN            4u
 #define FM_LOG_PAGES            6u      /* 6 页 × 64 条 × 16B = 384 条    */
