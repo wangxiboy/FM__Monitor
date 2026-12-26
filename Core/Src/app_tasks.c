@@ -67,6 +67,7 @@ static alarm_t          s_last_alarm;
 static volatile uint8_t s_have_alarm;
 static volatile uint8_t s_ui_page;
 static volatile uint16_t s_listen_f10;    /* “听台”模式停在哪个频点(0=关) */
+static volatile uint8_t  s_scan_req;      /* 未消费的“立即扫一轮”请求数 */
 static uint32_t         s_page_ms;        /* 本页开始显示的时刻（自动翻页用） */
 static uint16_t         s_alarm_seen_seq; /* 上一次已经自动切过去看过的告警 seq */
 static volatile uint32_t s_hb[6];        /* 各任务心跳计数 */
@@ -93,8 +94,19 @@ static void task_scan(void *arg)
         }
 
         s_hb[HB_SCAN]++;
-        /* 等"立即扫描"命令；超时了也照样扫一轮（这就是周期扫描） */
-        (void)os_event_wait(s_evt, EVT_SCAN_REQ, 0, 1, period_ms);
+        /* “立即扫描”请求用计数器排队（事件位只是唤醒用）：
+         * 事件位是 0/1，连点几次会合并成 1 次（之前点 3 次只扫 2 轮的原因）；
+         * 计数器保证点几次就补扫几轮，不管点击间隔多短。 */
+        if (s_scan_req > 0u) {
+            s_scan_req--;
+            os_event_clear(s_evt, EVT_SCAN_REQ);
+        } else {
+            /* 等"立即扫描"命令；超时了也照样扫一轮（这就是周期扫描） */
+            (void)os_event_wait(s_evt, EVT_SCAN_REQ, 0, 1, period_ms);
+            if (s_scan_req > 0u) {
+                s_scan_req--;
+            }
+        }
 
         if (s_listen_f10 != 0u) {
             continue;                   /* 等待期间被切到听台了 */
@@ -405,6 +417,9 @@ static void task_mon(void *arg)
 void app_request_scan(void)
 {
     s_listen_f10 = 0u;              /* 主动扫描 = 退出“听台” */
+    if (s_scan_req < 200u) {
+        s_scan_req++;               /* 计数排队：点几次补扫几轮 */
+    }
     if (s_evt) {
         os_event_set(s_evt, EVT_SCAN_REQ);
     }
