@@ -141,8 +141,14 @@ static void cmd_status(void)
     LOG_I("scan   : period %u s, last %lu ms, progress %u.%u MHz",
           mid_scan_period(), (unsigned long)mid_scan_last_cost_ms(),
           FM_FREQ_TO_MHZ(mid_scan_progress()), FM_FREQ_FRAC(mid_scan_progress()));
-    LOG_I("judge  : threshold %u", mid_judge_threshold());
-    LOG_I("wl     : %u entries", wl_count());
+    LOG_I("judge  : threshold %u, hits %u", mid_judge_threshold(),
+          alarm_hit_needed());
+    {
+        spectrum_t *sp = app_peek_spectrum();
+        LOG_I("mode   : %s, noise floor %d, wl %u entries",
+              (app_mode() == FM_MODE_BUILD) ? "BUILD" : "MONITOR",
+              (sp != NULL) ? (int)sp->noise_floor : -1, wl_count());
+    }
     log_ring_stat(&ls);
     LOG_I("log    : %u/%u records, %u pages, %lu erases",
           log_ring_count(), log_ring_capacity(), ls.pages_used,

@@ -38,6 +38,25 @@ static uint8_t  s_standby;
 static uint8_t  s_present;              /* 初始化时探测到芯片才为 1 */
 static uint8_t  s_cal_level_max = 14u;  /* 上手校准用，默认按 4 位满量程 */
 
+/* TEA5767 的“调谐 + 等 20ms + 读数”必须原子：SCAN 任务在扫 206 点时，
+ * JUDGE 任务对可疑点做 25kHz 复扫也会调谐同一颗芯片。两任务同时改 PLL，
+ * 会把扫描读数整乱（曾出现“连点立即扫描不报警”）。用互斥量串行化。 */
+static os_mutex_t s_tea_mtx;
+
+static void tea_lock(void)
+{
+    if (s_tea_mtx != NULL) {
+        (void)os_mutex_lock(s_tea_mtx, 2000u);
+    }
+}
+
+static void tea_unlock(void)
+{
+    if (s_tea_mtx != NULL) {
+        (void)os_mutex_unlock(s_tea_mtx);
+    }
+}
+
 /* 校准表：把"原始 4 位读数"映射成"0~15 的等级"。默认线性。 */
 static uint8_t level_scale(uint8_t raw4)
 {
@@ -90,6 +109,12 @@ int tea5767_init(void)
 
     s_mute = 0u;
     s_standby = 0u;
+    if (s_tea_mtx == NULL) {
+        s_tea_mtx = os_mutex_create();
+        if (s_tea_mtx == NULL) {
+            LOG_W("tea mutex create failed (heap?) - scan/refine not serialized");
+        }
+    }
 
     /* 先探测一下，没有芯片也不要紧——上层会用 FM_USE_MOCK_TEA 顶替 */
     if (hw_i2c_probe(FM_TEA5767_ADDR) != 0) {
@@ -109,7 +134,7 @@ int tea5767_init(void)
     return APP_OK;
 }
 
-int tea5767_tune(uint16_t f10)
+static int tune_f10_body(uint16_t f10)
 {
     uint8_t regs[5];
 
@@ -131,6 +156,16 @@ int tea5767_tune(uint16_t f10)
     }
     return APP_OK;
 #endif
+}
+
+int tea5767_tune(uint16_t f10)
+{
+    int rc;
+
+    tea_lock();
+    rc = tune_f10_body(f10);
+    tea_unlock();
+    return rc;
 }
 
 /* ============================================================
@@ -162,7 +197,7 @@ static void build_regs_pll(uint32_t pll, uint8_t *r)
     r[4] = 0x00u;
 }
 
-int tea5767_tune_khz(uint32_t f_khz)
+static int tune_khz_body(uint32_t f_khz)
 {
     uint8_t regs[5];
 
@@ -186,16 +221,29 @@ int tea5767_tune_khz(uint32_t f_khz)
 #endif
 }
 
+int tea5767_tune_khz(uint32_t f_khz)
+{
+    int rc;
+
+    tea_lock();
+    rc = tune_khz_body(f_khz);
+    tea_unlock();
+    return rc;
+}
+
 int tea5767_measure_khz(uint32_t f_khz, uint8_t *level)
 {
     uint8_t a, b, c;
+    int rc;
 
     if (level == NULL) {
         return APP_ERR_PARAM;
     }
-    if (tea5767_tune_khz(f_khz) != APP_OK) {
+    tea_lock();
+    if (tune_khz_body(f_khz) != APP_OK) {
         *level = 0u;
         os_delay_ms(FM_DWELL_MS);   /* 同上，失败也要让出 CPU */
+        tea_unlock();
         return APP_ERR_IO;
     }
     os_delay_ms(FM_DWELL_MS);
@@ -212,7 +260,9 @@ int tea5767_measure_khz(uint32_t f_khz, uint8_t *level)
     c = b;
 #endif
     *level = app_median3(a, b, c);
-    return APP_OK;
+    tea_unlock();
+    rc = APP_OK;
+    return rc;
 }
 
 int tea5767_read(tea5767_status_t *st)
@@ -300,11 +350,13 @@ int tea5767_measure(uint16_t f10, uint8_t *level)
         return APP_ERR_PARAM;
     }
 
-    if (tea5767_tune(f10) != APP_OK) {
+    tea_lock();
+    if (tune_f10_body(f10) != APP_OK) {
         *level = 0u;
         /* 必须让出 CPU：扫描任务优先级最高，失败路径若只忙等 I2C 超时，
          * 低优先级的 MonTask 拿不到 CPU，看门狗 2s 就会复位整机。 */
         os_delay_ms(FM_DWELL_MS);
+        tea_unlock();
         return APP_ERR_IO;
     }
     /* 等 AGC 稳定。这个 20ms 是实测出来的：更短读数明显偏低且抖。 */
@@ -322,6 +374,7 @@ int tea5767_measure(uint16_t f10, uint8_t *level)
     c = b;
 #endif
     *level = app_median3(a, b, c);
+    tea_unlock();
     return APP_OK;
 }
 
