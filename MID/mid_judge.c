@@ -138,7 +138,7 @@ uint8_t mid_judge_point(const spectrum_t *s, uint16_t f10, uint8_t rssi,
         /* 低于基线属于正常（夜间降功率），不加分也不告警 */
     }
 
-    if (alarm_hit_count(f10) >= FM_HIT_NEEDED) {
+    if (alarm_hit_count(f10) >= alarm_hit_needed()) {
         score += 2u;
         r |= ALARM_R_MULTI_HIT;
     }
