@@ -139,6 +139,7 @@ class App:
                  font=("Microsoft YaHei", 9, "bold")).pack(fill="x")
         self.status = tk.Label(col_right, text="等待节点接入...", fg="#80c0ff",
                                bg=BG, justify="left", anchor="nw",
+                               wraplength=330,
                                font=("Consolas", 9))
         self.status.pack(fill="x", pady=(2, 6))
 
