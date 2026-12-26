@@ -167,7 +167,7 @@ static int judge_is_peak(const spectrum_t *s, uint16_t f)
 /* --------------------------------------------------------- 一轮判定 */
 uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
 {
-    uint16_t f;
+    uint16_t ch;
     uint8_t  n = 0;
     uint8_t  refined = 0;
     uint32_t t0 = os_millis();
@@ -182,73 +182,99 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
         return 0u;
     }
 
-    for (f = FM_FREQ_MIN; f <= FM_FREQ_MAX; f++) {
-        uint8_t rssi = s->rssi[f - FM_FREQ_MIN];
-        uint8_t reason = 0;
-        uint8_t score;
-        alarm_t one;
+    /* 按 0.2 MHz 通道成对处理（93.3/93.4 同属一个通道）：
+     * 强台平顶在 4 位场强下占两个相邻 bin，且每轮谁高会抖动。
+     * 若按单个 0.1 MHz bin 跟踪，命中会分到两个频点上，谁都凑不够
+     * “连中 3 轮”（现场实测：93.4、93.3 交替 SUSPECT，永远不 ALARM）。
+     * 一轮里每个通道只取两 bin 中分数最高的那个，交给状态机 step 一次。 */
+    for (ch = 0u; ch < FM_ALARM_CH; ch++) {
+        uint16_t f0 = (uint16_t)(FM_FREQ_MIN + ch * 2u);
+        uint16_t best_f = f0;
+        uint8_t  best_rssi = 0u, best_score = 0u, best_reason = 0u;
+        uint8_t  k;
+        alarm_t  one;
 
-        s_stat.points_seen++;
+        for (k = 0u; k < 2u; k++) {
+            uint16_t f = (uint16_t)(f0 + k);
+            uint8_t  rssi, score, reason;
 
-        /* L0 粗筛：明显没信号的点，只做状态衰减就走 */
-        if (rssi <= (uint8_t)(s->noise_floor + 2u)) {
-            if (alarm_state_at(f) != ALARM_ST_IDLE || alarm_hit_count(f) != 0u) {
-                (void)alarm_step(f, rssi, 0u, 0u, NULL);
+            if (f > FM_FREQ_MAX) {
+                break;
+            }
+            rssi = s->rssi[f - FM_FREQ_MIN];
+            s_stat.points_seen++;
+
+            /* L0 粗筛：明显没信号的点不参与候选 */
+            if (rssi <= (uint8_t)(s->noise_floor + 2u)) {
+                continue;
+            }
+            reason = 0u;
+            score = mid_judge_point(s, f, rssi, &reason);
+
+            /* 不在白名单的"新信号"只认本轮的独立峰；裙边/平顶另一半忽略 */
+            if ((reason & ALARM_R_NOT_IN_WL) != 0u && !judge_is_peak(s, f)) {
+                score  = 0u;
+                reason = 0u;
+            }
+            if (score > best_score ||
+                (score == best_score && score > 0u && rssi > best_rssi)) {
+                best_f = f;
+                best_score = score;
+                best_reason = reason;
+                best_rssi = rssi;
+            } else if (best_score == 0u && rssi > best_rssi) {
+                best_f = f;
+                best_rssi = rssi;
+            }
+        }
+
+        if (best_score == 0u) {
+            /* 本通道没有候选：在跟踪的让它衰减（hit 清零 / miss++） */
+            if (alarm_state_at(best_f) != ALARM_ST_IDLE ||
+                alarm_hit_count(best_f) != 0u) {
+                (void)alarm_step(best_f, best_rssi, 0u, 0u, NULL);
             }
             continue;
         }
 
-        score = mid_judge_point(s, f, rssi, &reason);
-
-        /* 不在白名单的"新信号"只认本轮的独立峰；裙边/平顶另一半直接忽略
-         * （邻频容差 + 找峰两道都不过的话，合法台会把自己报成黑台）。 */
-        if ((reason & ALARM_R_NOT_IN_WL) != 0u && !judge_is_peak(s, f)) {
-            score  = 0u;
-            reason = 0u;
-        }
-
-        /* 全新的可疑点做一次频偏复扫；已经在跟踪的不再重复扫，省时间。
-         * 复扫必须放在“够不够门限”的判断之前：否则一个不在白名单、
-         * 只是略微偏频的新台，基础分 3 分永远够不到门限 6，
-         * OFF_GRID 那 2 分永远加不上来，也就永远报不出来。
-         * 只在“不在白名单且高于噪声底+4”(reason & ALARM_R_NOT_IN_WL) 时做，
-         * 每轮最多 2 个点，每点约 220ms。 */
-        if ((reason & ALARM_R_NOT_IN_WL) != 0u &&
-            alarm_state_at(f) == ALARM_ST_IDLE && refined < JUDGE_MAX_REFINE) {
+        /* 全新可疑点做一次 25 kHz 频偏复扫（每轮最多 2 个）；
+         * 复扫放在“够不够门限”判断之前，否则偏频新台拿不到 OFF_GRID 分。 */
+        if ((best_reason & ALARM_R_NOT_IN_WL) != 0u &&
+            alarm_state_at(best_f) == ALARM_ST_IDLE && refined < JUDGE_MAX_REFINE) {
             int16_t off;
             refined++;
             s_stat.refined++;
-            off = judge_refine_offset(f);
+            off = judge_refine_offset(best_f);
             if (off > (int16_t)FM_FINE_STEP_KHZ ||
                 off < -(int16_t)FM_FINE_STEP_KHZ) {
-                score += 2u;
-                reason |= ALARM_R_OFF_GRID;
+                best_score += 2u;
+                best_reason |= ALARM_R_OFF_GRID;
             }
             LOG_D("refine %u.%u ok, offset=%d kHz",
-                  FM_FREQ_TO_MHZ(f), FM_FREQ_FRAC(f), (int)off);
+                  FM_FREQ_TO_MHZ(best_f), FM_FREQ_FRAC(best_f), (int)off);
         }
 
-        /* 达不到门限：也要让状态机看到，否则计数不衰减 */
-        if (score < s_threshold) {
-            if (alarm_state_at(f) != ALARM_ST_IDLE || alarm_hit_count(f) != 0u) {
-                (void)alarm_step(f, rssi, score, reason, NULL);
+        if (best_score < s_threshold) {
+            if (alarm_state_at(best_f) != ALARM_ST_IDLE ||
+                alarm_hit_count(best_f) != 0u) {
+                (void)alarm_step(best_f, best_rssi, best_score, best_reason,
+                                 NULL);
             }
             continue;
         }
 
         s_stat.candidates++;
-        /* 诊断用 INFO 日志：每轮给每个过门限的频点打一行，
-         * 现场能直接看到“判定在跑、分数多少、hit 到几了”。 */
+        /* 诊断用 INFO 日志：每轮给每个过门限的通道打一行 */
         LOG_I("CAND %u.%u MHz  score=%u  rsn=0x%02x  hit=%u (before)",
-              FM_FREQ_TO_MHZ(f), FM_FREQ_FRAC(f), score, reason,
-              alarm_hit_count(f));
+              FM_FREQ_TO_MHZ(best_f), FM_FREQ_FRAC(best_f), best_score,
+              best_reason, alarm_hit_count(best_f));
 
-        if (alarm_step(f, rssi, score, reason, &one) != 0) {
+        if (alarm_step(best_f, best_rssi, best_score, best_reason, &one) != 0) {
             if (n < max) {
                 out[n++] = one;
             } else {
-                LOG_W("alarm queue full, drop %u.%u", FM_FREQ_TO_MHZ(f),
-                      FM_FREQ_FRAC(f));
+                LOG_W("alarm queue full, drop %u.%u", FM_FREQ_TO_MHZ(best_f),
+                      FM_FREQ_FRAC(best_f));
             }
         }
     }
