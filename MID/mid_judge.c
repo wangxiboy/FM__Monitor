@@ -229,10 +229,21 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
         }
 
         if (best_score == 0u) {
-            /* 本通道没有候选：在跟踪的让它衰减（hit 清零 / miss++） */
+            /* 本通道没有候选：在跟踪的让它衰减（hit 清零 / miss++）。
+             * 注意必须接住 alarm_step 的返回值：ALARM→CLOSED 就发生在
+             * 这个“分数不够”的分支里，以前 out 传 NULL 又丢掉返回值，
+             * CLOSED 事件进不了 alarm list → 上位机收不到收尾、告警灯
+             * 也不会灭（点了 5 轮灯还亮的原因）。 */
             if (alarm_state_at(best_f) != ALARM_ST_IDLE ||
                 alarm_hit_count(best_f) != 0u) {
-                (void)alarm_step(best_f, best_rssi, 0u, 0u, NULL);
+                if (alarm_step(best_f, best_rssi, 0u, 0u, &one) != 0) {
+                    if (n < max) {
+                        out[n++] = one;
+                    } else {
+                        LOG_W("alarm queue full, drop %u.%u",
+                              FM_FREQ_TO_MHZ(best_f), FM_FREQ_FRAC(best_f));
+                    }
+                }
             }
             continue;
         }
@@ -257,8 +268,15 @@ uint8_t mid_judge_round(const spectrum_t *s, alarm_t *out, uint8_t max)
         if (best_score < s_threshold) {
             if (alarm_state_at(best_f) != ALARM_ST_IDLE ||
                 alarm_hit_count(best_f) != 0u) {
-                (void)alarm_step(best_f, best_rssi, best_score, best_reason,
-                                 NULL);
+                if (alarm_step(best_f, best_rssi, best_score, best_reason,
+                               &one) != 0) {
+                    if (n < max) {
+                        out[n++] = one;
+                    } else {
+                        LOG_W("alarm queue full, drop %u.%u",
+                              FM_FREQ_TO_MHZ(best_f), FM_FREQ_FRAC(best_f));
+                    }
+                }
             }
             continue;
         }
