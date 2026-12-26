@@ -124,6 +124,17 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
             s_hit[i]   = 1u;
             s_miss[i]  = 0u;
             s_state[i] = ALARM_ST_SUSPECT;
+            /* HITS 1 时首轮就该升级为 ALARM（否则要等第 2 轮，
+             * 与“HITS n = 连中 n 轮升级”的语义不一致）。 */
+            if (s_hit[i] >= s_hit_needed) {
+                s_state[i] = ALARM_ST_ALARM;
+                s_active_cnt++;
+                fill_out(out, f10, rssi, score, reason, ALARM_ST_ALARM);
+                LOG_I("ALARM %u.%u MHz  level=%u score=%u reason=0x%02x hit=%u",
+                      FM_FREQ_TO_MHZ(f10), FM_FREQ_FRAC(f10), rssi, score,
+                      reason, s_hit[i]);
+                return 1;
+            }
             LOG_D("%u.%u suspect (score=%u, reason=0x%02x)", FM_FREQ_TO_MHZ(f10),
                   FM_FREQ_FRAC(f10), score, reason);
         }
@@ -160,6 +171,7 @@ int alarm_step(uint16_t f10, uint8_t rssi, uint8_t score, uint8_t reason,
             s_miss[i]++;
             if (s_miss[i] >= FM_HIT_CLEAR) {
                 s_state[i] = ALARM_ST_CLOSED;
+                s_hit[i] = 0u;          /* 归档后“再出现”重新按连中轮数确认 */
                 if (s_active_cnt) {
                     s_active_cnt--;
                 }
