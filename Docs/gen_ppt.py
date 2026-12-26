@@ -43,6 +43,9 @@ src_ui = r"C:\Users\Lenovo\.dsh\attachments\v1\objects\8a\8ab467e60714687f21e686
 ASSET_WIRING = os.path.join(ASSETS, "wiring.png")
 ASSET_OLED = os.path.join(ASSETS, "oled_photo.jpg")
 ASSET_UI = os.path.join(ASSETS, "ui_screenshot.png")
+ASSET_WL = os.path.join(ASSETS, "whitelist.png")
+ASSET_UI_BUILD = os.path.join(ASSETS, "ui_build.png")
+ASSET_UI_ALARM = os.path.join(ASSETS, "ui_alarm.png")
 shutil.copyfile(src_wiring, ASSET_WIRING)
 shutil.copyfile(src_oled, ASSET_OLED)
 shutil.copyfile(src_ui, ASSET_UI)
@@ -239,7 +242,7 @@ def header(s, title, sub=None, idx=None):
         tb(s, 0.86, 0.98, 11.8, 0.34, sub, 12.5, False, MUTED)
     if idx is not None:
         tb(s, 0.6, 7.06, 6.0, 0.28, "FM 黑电台智能监测系统 · 题目 C", 8.5, color=FAINT)
-        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 16" % idx, 8.5, color=FAINT,
+        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 17" % idx, 8.5, color=FAINT,
            align=PP_ALIGN.RIGHT)
 
 def code_block(s, x, y, w, h, text, size=11.5, color="0F766E", bg="F1F5F9"):
@@ -272,7 +275,7 @@ header(s, "成果速览：一页看懂", "任务书 4 项要求全部落地，�
 tiles = [
     ("206", "点 / 轮", "全频段 87.5~108.0 MHz，0.1 MHz 步进；单轮 4.5 s"),
     ("30", "秒 / 轮周期", "开机自动循环扫描；PERIOD 10~3600 s 可调"),
-    ("5", "个白名单台", "自动建库（≥6 轮、命中≥60%）并写 Flash 双页"),
+    ("6", "条白名单", "建库 5 个候选台 + 补录 87.6；Flash A/B 双页掉电保留"),
     ("3", "轮确认告警", "连中 3 轮 → ALARM；连失 5 轮 → CLOSED"),
 ]
 for i, (num, unit, desc) in enumerate(tiles):
@@ -478,7 +481,7 @@ pts = [
     "OLED 2/3 页：206 根柱 + 扫描进度竖线 + 标题 #轮数",
     "上位机瀑布图：每轮一行，5 条亮带、噪声底 5 级，鼠标悬停读频点/电平",
     "上位机「最新频谱曲线」：带坐标轴 + 峰频率标注",
-    "串口 DUMP → 206 行 CSV；spectrum.csv 已累计 595 轮（12-21 ~ 12-26）",
+    "串口 DUMP → 206 行 CSV；spectrum.csv 已累计 634 轮（12-21 ~ 12-26）",
 ]
 yy = 4.75
 for t in pts:
@@ -502,7 +505,7 @@ for i, t in enumerate(flow):
 rules = [
     "候选门槛：hits ≥ 60% 轮次（6 轮→≥3）· 电平 > 噪声底+4 · 独立峰（平顶取最右）· ±100 kHz 邻频容差",
     "白名单条目 = 频率 + lv_min..lv_max + 立体声标志 + 允许时段(默认 00-00 全天) + 台名 AUTO",
-    "写 Flash A/B 双页（带 seq + CRC16）；开机读回：db: 5 entries, page=A ... flags=0x0001",
+    "写 Flash A/B 双页（带 seq + CRC16）；开机读回：db: 6 entries, page=A ... flags=0x0001",
     "建库期不告警（BUILD）；提交成功自动切 MONITOR 并写 flags=0x0001",
 ]
 yy = 2.85
@@ -510,13 +513,33 @@ for r in rules:
     tb(s, 0.65, yy, 7.2, 0.8, "· " + r, 11, False, TEXT, ls=1.25)
     yy += 0.82
 code_block(s, 0.6, 6.05, 12.1, 0.9,
-           "候选表示例： idx 0: 87.7  hits 6  lv 10..13   |   idx 1: 93.4  hits 7  lv 10..14   |   ... 共 5 个台\n"
-           "白名单实测：87.7(10..13) · 93.4(10..14) · 95.1(13..15) · 95.6(11..12) · 96.3(11..13)", 10.5)
+           "候选表示例： idx 0: 87.7 lv 10..13  |  idx 1: 93.4 lv 11..13  |  idx 2: 95.1 lv 11..13  |  idx 3: 95.6 lv 10..11  |  idx 4: 96.3 lv 10..13\n"
+           "白名单实测 6 条：87.7(10..13) · 93.4(11..13) · 95.1(11..13) · 95.6(10..11) · 96.3(10..13) · 87.6(10..12)", 10.5)
 tb(s, 8.4, 2.85, 4.3, 1.2, "为什么是 6 轮 / 60%？\n抗偶发干扰（噪声尖峰/邻频裙边只出现 1~2 次就被刷掉），\n同时容忍真台偶尔漏一轮；6 是经验值，可改。", 10.5, False, MUTED, ls=1.3)
+
+# ================================================================ 10 建库与白名单实况（截图）
+s = add_slide()
+header(s, "建库过程与白名单实况（实测截图）", "BUILD 19 轮 → 5 个候选 → COMMIT 60 → 白名单 6 条（含平顶相邻 87.6/87.7）", 10)
+s.shapes.add_picture(ASSET_UI_BUILD, Inches(0.55), Inches(1.42), width=Inches(5.55))
+tb(s, 0.58, 5.42, 5.6, 0.3, "ui.py（BUILD 模式）：19 轮、候选 5、判定门限 4 / 连中轮数 3", 9.2, False, FAINT)
+s.shapes.add_picture(ASSET_WL, Inches(6.4), Inches(1.42), width=Inches(6.35))
+tb(s, 6.4, 3.72, 6.35, 0.3, "白名单（WL 回复）：6 条 → 频率 · lv 区间 · 时段 · 台名", 9.2, False, FAINT)
+tb(s, 6.42, 4.12, 6.3, 2.6,
+   "· 字段：freq / lv(最低..最高) / win(时段) / AUTO（台名）\n"
+   "· 87.7 / 93.4 / 95.1 / 95.6 / 96.3 为实测 5 台；87.6 与 87.7 是同一平顶相邻条目\n"
+   "· 候选门槛：hits ≥ 60% 轮次、> 底噪+4、独立峰、±100 kHz 邻频容差\n"
+   "· COMMIT 后自动切 MONITOR 并写 Flash（flags=0x0001），掉电保留；\n"
+   "  WL ADD / WL DEL / WSAVE / WLOAD / WLCLEAR 可管理白名单",
+   10.2, False, TEXT, ls=1.35)
+tb(s, 0.58, 5.85, 5.6, 1.1,
+   "· BUILD 期间只统计候选、不告警（界面 mode=BUILD）\n"
+   "· 建库完成 COMMIT 60 后进入 MONITOR，白名单 6 条、日志 10/378 条、网络 ONLINE\n"
+   "· 上位机显示：模式 / 扫描周期 30 s / 门限 4 / 连中 3 轮 / 建库轮数 / 候选数",
+   10, False, TEXT, ls=1.3)
 
 # ================================================================ 10 功能2 判定
 s = add_slide()
-header(s, "功能 2：可疑信号判定（打分 + 状态机）", "每轮 206 点逐点打分；门限默认 4（THR 可调 1~15）", 10)
+header(s, "功能 2：可疑信号判定（打分 + 状态机）", "每轮 206 点逐点打分；门限默认 4（THR 可调 1~15）", 11)
 crit = [
     ("不在白名单（>底噪+4 且独立峰）", "+4", "0x01"),
     ("能量峰偏离 100 kHz 栅格（25 kHz 复扫 ±100 kHz）", "+2", "0x02"),
@@ -558,47 +581,39 @@ tb(s, 7.95, 4.9, 4.85, 1.5,
 
 # ================================================================ 11 功能2 实证
 s = add_slide()
-header(s, "功能 2：告警实证（等价模拟 · 真实扫描数据）", "把 96.3 从白名单删掉（只删 RAM）= 出现一个白名单外频点", 11)
+header(s, "功能 2：告警实证（等价模拟 · 真实扫描数据）", "把 96.3 从白名单删掉（只删 RAM）= 出现一个白名单外频点", 12)
 code_block(s, 0.6, 1.5, 6.4, 2.6,
            "THR 4\nWL DEL 963\n...\nI/ALARM ALARM 96.4 MHz  level=13  score=4\n"
            "        reason=0x01  hit=3\nI/APP   alarm handled: ring=1 record(s), active=1\n...\n"
            "WLOAD\nI/ALARM 96.4 MHz closed (signal gone)", 11)
 ev = [
     "串口：ALARM 96.4 MHz score=4 reason=0x01 hit=3；恢复后 closed",
-    "上位机告警列表新增一行：96.4MHz lv12 score4 不在白名单 seq=1",
+    "上位机告警列表新增一行：96.4MHz lv11 score4 不在白名单 seq=1",
     "帧数 EVT +1、告警数 +1；恢复后回 0",
     "PB5 告警灯亮；CLOSED 后灭（f5524b3 起）",
     "OLED 自动跳到 3/3 告警页（freq/rssi/score/reason/seq）",
     "本地库 LOG 5：[0] 96.4 MHz lv=13 score=4 rsn=0x01 st=2 seq=1",
-    "重启后 LOG 10 记录仍在（log ring: 4 records）",
+    "重启后 LOG 10 记录仍在（log ring: 10 records）",
 ]
 yy = 4.3
 for e in ev:
     tb(s, 0.65, yy, 6.4, 0.4, "✔ " + e, 10, False, TEXT)
     yy += 0.37
-# 右侧：状态机 / 实录
-rect(s, 7.35, 1.5, 5.35, 2.2, fill=PANEL)
-tb(s, 7.55, 1.62, 5.0, 1.9,
-   "三路落地（告警进 ALARM 时）\n"
-   "① 本地：Flash 环形日志（384 条，掉电不丢）\n"
-   "② 网络：EVT 帧 → 上位机告警列表（断网缓存 24 条后补传）\n"
-   "③ 音频：取证队列（当前 FM_ENABLE_AUDIO=0，预留）\n"
-   "＋ 本地可见：PB5 灯、OLED 3/3 页",
-   10.5, False, TEXT, ls=1.4)
-rect(s, 7.35, 3.95, 5.35, 1.7, fill="FFFBEB")
-tb(s, 7.55, 4.07, 5.0, 1.5,
-   "说明（如实）：96.4 / 96.3 是同一台的平坦峰，平顶取最右点，\n"
-   "所以删掉 96.3 后独立峰判据报的是 96.4。\n"
-   "真信号注入（车载 MP3 发射器 98.7 MHz）暂未实测，\n"
-   "演示采用等价模拟（判定用的仍是真实扫描数据）。",
-   10, False, "78350F", ls=1.35)
-tb(s, 7.35, 5.85, 5.4, 0.9,
-   "状态机四态实测通过：IDLE→SUSPECT(hit1)→ALARM(hit3)→CLOSED(连失5轮)",
-   10, False, MUTED)
+# 右侧：上位机实测截图（告警列表 + 频谱）
+s.shapes.add_picture(ASSET_UI_ALARM, Inches(7.35), Inches(1.5), width=Inches(5.35))
+tb(s, 7.35, 5.30, 5.4, 0.3,
+   "ui.py 实测：告警列表 96.4MHz lv11 score 4 不在白名单 seq=1（MONITOR）",
+   9.2, False, FAINT)
+rect(s, 7.35, 5.68, 5.35, 1.22, fill="FFFBEB")
+tb(s, 7.52, 5.76, 5.05, 1.08,
+   "说明（如实）：96.4 / 96.3 是同一台的平坦峰，平顶取最右点，所以删掉 96.3 后独立峰判据报的是 96.4；\n"
+   "真信号注入（车载 MP3 发射器 98.7 MHz）暂未实测，演示用等价模拟（数据为真实扫描）；\n"
+   "状态机四态实测通过：IDLE→SUSPECT(hit1)→ALARM(hit3)→CLOSED(连失 5 轮)。",
+   8.6, False, "78350F", ls=1.3)
 
 # ================================================================ 12 功能3 通信与上位机
 s = add_slide()
-header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 12)
+header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 13)
 chain = ["RESET", "WAIT_AT", "JOIN", "TCP", "ONLINE", "BACKOFF"]
 for i, c in enumerate(chain):
     bx = 0.6 + i * 1.07
@@ -624,12 +639,12 @@ yy = 4.05
 for c in cmds:
     tb(s, 0.62, yy, 6.5, 0.45, "· " + c, 10, False, TEXT)
     yy += 0.46
-s.shapes.add_picture(ASSET_UI, Inches(7.3), Inches(1.42), width=Inches(5.45))
-tb(s, 7.3, 4.62, 5.45, 0.3, "ui.py 运行截图：瀑布图 + 颜色图例 + 状态/控制区", 9.5, False, FAINT)
+s.shapes.add_picture(ASSET_UI_BUILD, Inches(7.3), Inches(1.42), width=Inches(5.45))
+tb(s, 7.3, 5.32, 5.45, 0.3, "ui.py 运行截图：瀑布图（每轮一行）+ 最新频谱曲线 + 节点状态/控制区", 9.2, False, FAINT)
 
 # ================================================================ 13 可靠性
 s = add_slide()
-header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 13)
+header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 14)
 tiles2 = [
     ("看门狗 2 s", "独立 IWDG；MON 任务每 1 s 喂狗\n告警路径显式喂狗，防长操作复位"),
     ("双缓冲快照", "扫描写下一块，判定读上一块\n临界区只做拷贝，绝不 I/O"),
@@ -654,15 +669,15 @@ tb(s, 0.62, 6.45, 12.1, 0.4,
 
 # ================================================================ 14 工作量与验收
 s = add_slide()
-header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 14)
+header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 15)
 nums2 = [
     ("7.7k", "行自写固件（APP+MID+BSP+PORT）"),
     ("0.9k", "行 PC 上位机 Python"),
     ("45", "次 git 提交（20+ 次真实 bug 修复）"),
     ("58", "项自动自检（verify_all）全部通过"),
-    ("595", "轮频谱记录（spectrum.csv）"),
-    ("2071", "帧通信记录（frames.csv）"),
-    ("4", "条告警记录掉电持久化实测"),
+    ("634", "轮频谱记录（spectrum.csv）"),
+    ("2206", "帧通信记录（frames.csv）"),
+    ("10", "条告警记录掉电持久化实测"),
     ("0", "次看门狗复位（正常运行时）"),
 ]
 for i, (v, l) in enumerate(nums2):
@@ -682,9 +697,9 @@ tb(s, 0.62, 6.55, 12.1, 0.4,
 
 # ================================================================ 15 演示流程
 s = add_slide()
-header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 15)
+header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 16)
 demo = [
-    ("1", "上电自检", "串口：TEA5767 OK · db: 5 entries flags=0x0001 · online · time synced", "10 s"),
+    ("1", "上电自检", "串口：TEA5767 OK · db: 6 entries flags=0x0001 · online · time synced", "10 s"),
     ("2", "按键 + OLED", "KEY1 翻三页：1/3 状态 · 2/3 频谱柱状图 · 3/3 最近告警；KEY2 立即扫描", "1 min"),
     ("3", "上位机", "瀑布图 / 曲线；点 看状态 STATUS、看白名单、立即扫描", "1.5 min"),
     ("4", "告警演示", "WL DEL 963（不 WSAVE）→ 等 3 轮（或 HITS 1）→ ALARM 96.4 MHz", "1.7 min"),
