@@ -340,12 +340,15 @@ class App:
         if not alarms:
             return
         self.alarm_box.delete("1.0", "end")
+        st_name = {1: "SUSPECT", 2: "ALARM", 3: "CLOSED"}
         for a in reversed(alarms[-40:]):
+            st = st_name.get(a.get("state", 0), "")
             self.alarm_box.insert(
                 "end",
-                "%s  %5.1fMHz  lv%2d  score%2d  %s  seq=%d\n" % (
+                "%s  %5.1fMHz  lv%2d  score%2d  %-7s %s  seq=%d\n" % (
                     time.strftime("%H:%M:%S", time.localtime(a["when"])),
-                    a["freq"] / 10.0, a["rssi"], a["score"], a["why"], a["seq"]))
+                    a["freq"] / 10.0, a["rssi"], a["score"], st,
+                    a["why"], a["seq"]))
 
     def pull_lines(self):
         """把节点回传的 TXT 行显示出来（STATUS / CAND / LIST 的回复）。"""
@@ -404,7 +407,7 @@ class App:
             "帧数    : %d (SPEC %d / EVT %d / HB %d / TXT %d)\n"
             "CRC 错  : %d\n"
             "噪声底  : %d\n"
-            "告警数  : %d\n"
+            "事件数  : %d（含收尾 CLOSED）\n"
             "最近频谱: %s（共 %d 行历史）"
         ) % (self.node.client_count(),
              ("%.1f s 前" % age) if age >= 0 else "无",

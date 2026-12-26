@@ -47,6 +47,7 @@ ASSET_WL = os.path.join(ASSETS, "whitelist.png")
 ASSET_UI_BUILD = os.path.join(ASSETS, "ui_build.png")
 ASSET_UI_ALARM = os.path.join(ASSETS, "ui_alarm.png")
 ASSET_OLED_ALARM = os.path.join(ASSETS, "oled_alarm.jpg")
+ASSET_UI_ALARM2 = os.path.join(ASSETS, "ui_alarm2.png")
 shutil.copyfile(src_wiring, ASSET_WIRING)
 shutil.copyfile(src_oled, ASSET_OLED)
 shutil.copyfile(src_ui, ASSET_UI)
@@ -243,7 +244,7 @@ def header(s, title, sub=None, idx=None):
         tb(s, 0.86, 0.98, 11.8, 0.34, sub, 12.5, False, MUTED)
     if idx is not None:
         tb(s, 0.6, 7.06, 6.0, 0.28, "FM 黑电台智能监测系统 · 题目 C", 8.5, color=FAINT)
-        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 18" % idx, 8.5, color=FAINT,
+        tb(s, 11.4, 7.06, 1.3, 0.28, "%02d / 19" % idx, 8.5, color=FAINT,
            align=PP_ALIGN.RIGHT)
 
 def code_block(s, x, y, w, h, text, size=11.5, color="0F766E", bg="F1F5F9"):
@@ -635,9 +636,32 @@ for k, v in rows:
 tb(s, tx, 6.45, 5.2, 0.5,
    "与上位机告警列表、串口 ALARM 行、Flash 日志记录为同一事件", 9.2, False, MUTED)
 
+# ================================================================ 14 上位机告警列表实测
+s = add_slide()
+header(s, "上位机告警列表实测：告警 + 收尾", "两条 EVT：seq=1 不在白名单（ALARM）→ seq=2 连续多轮命中（收尾 CLOSED）", 14)
+s.shapes.add_picture(ASSET_UI_ALARM2, Inches(0.55), Inches(1.42), width=Inches(6.25))
+tb(s, 0.58, 5.92, 6.3, 0.3, "ui.py 运行截图：节点 1 · CRC 错 0 · 告警列表 2 条 · 本地日志 13/378", 9.2, False, FAINT)
+tx = 7.05
+bullets = [
+    ("帧数 35", "SPEC 11 / EVT 2 / HB 5 / TXT 17；CRC 错 0；噪声底 5"),
+    ("22:01:03  seq=1", "96.4MHz lv10 score4 不在白名单 → ALARM 事件"),
+    ("22:01:57  seq=2", "96.4MHz lv10 score2 连续多轮命中 → 收尾（CLOSED）事件"),
+    ("右栏解析", "MONITOR · wl 6 entries · period 30 s · last 4531 ms · threshold 4 · hits 3"),
+    ("本地日志", "13/378 records（1 page）—— 告警/收尾都写 Flash 日志环"),
+    ("网络", "ONLINE，tx 2 rx 3 err 3 reconn 2（期间重连过）"),
+]
+yy = 1.52
+for k, v in bullets:
+    tb(s, tx, yy, 5.6, 0.3, k, 11, True, ACCENT)
+    tb(s, tx, yy + 0.32, 5.6, 0.35, v, 9.6, False, TEXT, ls=1.15)
+    yy += 0.78
+tb(s, tx, 6.35, 5.65, 0.7,
+   "界面把判据位翻译成中文（0x01 不在白名单 / 0x20 连续多轮命中）；\n"
+   "新版界面对每条记录也标出 ALARM / CLOSED 状态。", 9.2, False, MUTED, ls=1.25)
+
 # ================================================================ 12 功能3 通信与上位机
 s = add_slide()
-header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 14)
+header(s, "功能 3：ESP8266 联网 + PC 上位机", "AT 状态机 + TCP 自定义帧；上位机 tkinter 单文件，无第三方依赖", 15)
 chain = ["RESET", "WAIT_AT", "JOIN", "TCP", "ONLINE", "BACKOFF"]
 for i, c in enumerate(chain):
     bx = 0.6 + i * 1.07
@@ -668,7 +692,7 @@ tb(s, 7.3, 5.32, 5.45, 0.3, "ui.py 运行截图：瀑布图（每轮一行）+ �
 
 # ================================================================ 13 可靠性
 s = add_slide()
-header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 15)
+header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 16)
 tiles2 = [
     ("看门狗 2 s", "独立 IWDG；MON 任务每 1 s 喂狗\n告警路径显式喂狗，防长操作复位"),
     ("双缓冲快照", "扫描写下一块，判定读上一块\n临界区只做拷贝，绝不 I/O"),
@@ -693,7 +717,7 @@ tb(s, 0.62, 6.45, 12.1, 0.4,
 
 # ================================================================ 14 工作量与验收
 s = add_slide()
-header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 16)
+header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 17)
 nums2 = [
     ("7.7k", "行自写固件（APP+MID+BSP+PORT）"),
     ("0.9k", "行 PC 上位机 Python"),
@@ -721,7 +745,7 @@ tb(s, 0.62, 6.55, 12.1, 0.4,
 
 # ================================================================ 15 演示流程
 s = add_slide()
-header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 17)
+header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 18)
 demo = [
     ("1", "上电自检", "串口：TEA5767 OK · db: 6 entries flags=0x0001 · online · time synced", "10 s"),
     ("2", "按键 + OLED", "KEY1 翻三页：1/3 状态 · 2/3 频谱柱状图 · 3/3 最近告警；KEY2 立即扫描", "1 min"),
