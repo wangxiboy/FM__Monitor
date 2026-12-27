@@ -288,7 +288,7 @@ header(s, "成果速览：一页看懂", "任务书 4 项要求全部落地，�
 tiles = [
     ("206", "点 / 轮", "全频段 87.5~108.0 MHz，0.1 MHz 步进；单轮 4.5 s"),
     ("30", "秒 / 轮周期", "开机自动循环扫描；PERIOD 10~3600 s 可调"),
-    ("6", "条白名单", "建库 5 个候选台 + 补录 87.6；Flash A/B 双页掉电保留"),
+    ("6", "条白名单", "建库 5 个候选台 + 平顶相邻 87.6；Flash A/B 双页掉电保留"),
     ("3", "轮确认告警", "连中 3 轮 → ALARM；连失 5 轮 → CLOSED"),
 ]
 for i, (num, unit, desc) in enumerate(tiles):
@@ -305,7 +305,7 @@ tb(s, 0.85, 4.95, 11.6, 1.05,
    "（Flash 日志环 384 条 · TCP EVT 帧 · 音频取证预留）  →  OLED 显示  +  NET 上传  →  PC 上位机",
    12.5, False, TEXT, ls=1.35)
 tb(s, 0.6, 6.35, 12.1, 0.4,
-   "附加：OLED 三页手动翻页（KEY1）· 按键立即扫描（KEY2）· TUNE 听台 · 串口命令行 20 条 · 双 I²C 物理隔离",
+   "附加：OLED 三页手动翻页（KEY1）· 按键立即扫描（KEY2）· TUNE 听台 · 串口命令行 24 条 · 双 I²C 物理隔离",
    11.5, False, MUTED)
 
 # ================================================================ 03 任务书对照
@@ -339,7 +339,7 @@ for i, (req, impl) in enumerate(items):
     if i < 3:
         rect(s, 0.6, y - 0.10, 12.13, 0.015, fill="E2E8F0", rounded=False)
 tb(s, 0.6, 6.55, 12.1, 0.4,
-   "另有加分项：OLED 三页显示 · 按键（KEY1 翻页 / KEY2 立即扫描）· TUNE 听台 · 串口命令行 20 条 · 时间对时",
+   "另有加分项：OLED 三页显示 · 按键（KEY1 翻页 / KEY2 立即扫描）· TUNE 听台 · 串口命令行 24 条 · 时间对时",
    11, False, MUTED)
 
 # ================================================================ 04 系统总体架构
@@ -452,7 +452,7 @@ for i, (t, p, st, d) in enumerate(tasks):
     yy += 0.66
 tb(s, x, 5.95, 5.8, 0.95,
    "heap_4，configTOTAL_HEAP_SIZE = 9728 B；tick 1000 Hz\n"
-   "实测栈剩余：SCAN 69 / JUDGE 224 / NET 71 / UI 181 words；堆余 ~200 B",
+   "实测栈剩余：SCAN 164 / JUDGE 95 / NET 71 / UI 61 words（最低）；堆余 ~110 B",
    10.2, False, MUTED, ls=1.3)
 
 # ================================================================ 07 功能1 实现
@@ -494,7 +494,7 @@ pts = [
     "OLED 2/3 页：206 根柱 + 扫描进度竖线 + 标题 #轮数",
     "上位机瀑布图：每轮一行，5 条亮带、噪声底 5 级，鼠标悬停读频点/电平",
     "上位机「最新频谱曲线」：带坐标轴 + 峰频率标注",
-    "串口 DUMP → 206 行 CSV；spectrum.csv 已累计 634 轮（12-21 ~ 12-26）",
+    "串口 DUMP → 206 行 CSV；spectrum.csv 已累计 1035 轮（12-21 ~ 12-27）",
 ]
 yy = 4.75
 for t in pts:
@@ -602,7 +602,7 @@ code_block(s, 0.6, 1.5, 6.4, 2.6,
 ev = [
     "串口：ALARM 96.4 MHz score=4 reason=0x01 hit=3；恢复后 closed",
     "上位机告警列表新增一行：96.4MHz lv11 score4 不在白名单 seq=1",
-    "帧数 EVT +1、告警数 +1；恢复后回 0",
+    "帧数 EVT +1、事件数 +1；恢复后回 0",
     "PB5 告警灯亮；CLOSED 后灭（f5524b3 起）",
     "OLED 自动跳到 3/3 告警页（freq/rssi/score/reason/seq）",
     "本地库 LOG 5：[0] 96.4 MHz lv=13 score=4 rsn=0x01 st=2 seq=1",
@@ -685,11 +685,11 @@ tb(s, 0.6, 2.0, 6.6, 0.8,
 tb(s, 0.6, 2.85, 6.6, 0.9,
    "帧格式：$FMM,<ver>,<devid>,<seq>,<ts>,<TYPE>,<payload>*<CRC16>\n"
    "TYPE：HB 心跳 30 s · SPEC 每轮 · EVT 告警 · TXT 文本回复\n"
-   "下行命令：SCAN / REPORT / TIME / THR / PERIOD / BUILD / COMMIT / STATUS / CAND / LIST",
+   "下行命令：SCAN / REPORT / TIME / THR / HITS / PERIOD / BUILD / MONITOR / COMMIT / STATUS / CAND / LIST",
    9.2, False, INK, font=MONO, ls=1.3)
 cmds = [
     "上位机界面：瀑布图（每轮一行）+ 最新频谱曲线 + 告警列表",
-    "右栏：节点数 / 最后收包 / 帧数 / CRC 错 / 噪声底 / 告警数 / 最近频谱",
+    "右栏：节点数 / 最后收包 / 帧数 / CRC 错 / 噪声底 / 事件数 / 最近频谱",
     "解析 STATUS 回复：模式 / 扫描 / 判定 / 日志 / 网络",
     "控制区：立即扫描 · 上报频谱 · 上报时间 · 看状态/候选表/白名单",
     "建库三个按钮带确认弹窗（防误触）；节点断线 90 s 自动清理",
@@ -719,8 +719,8 @@ for i, (t, d) in enumerate(tiles2):
     tb(s, bx + 0.22, by + 0.16, 3.5, 0.4, t, 14, True, ACCENT)
     tb(s, bx + 0.22, by + 0.66, 3.5, 0.9, d, 10.5, False, TEXT, ls=1.3)
 tb(s, 0.62, 5.45, 12.1, 1.1,
-   "资源：Flash 45,804 B / 56 KB（79.9%）· RAM 20,432 B / 20 KB（99.8%）· FreeRTOS 堆 9,728 B（余 ~200 B）\n"
-   "实测栈水位（words）：SCAN 69 · JUDGE 224 · NET 71 · UI 181；看门狗复位原因寄存器可查（0 = 正常）",
+   "资源：Flash 47,880 B / 56 KB（83.5%）· RAM 20,136 B / 20 KB（98.3%）· FreeRTOS 堆 9,728 B（余 ~110 B）\n"
+   "实测栈水位（words，最低）：SCAN 164 · JUDGE 95 · NET 71 · UI 61；看门狗复位原因寄存器可查（0 = 正常）",
    11, False, TEXT, ls=1.35)
 tb(s, 0.62, 6.45, 12.1, 0.4,
    "OLED 整屏限 500 ms 刷一次（软 I²C 1 KB ≈ 180 ms）→ 按键/串口轮询回到 ~200 ms 周期",
@@ -732,11 +732,11 @@ header(s, "工作量与验收数据", "能拿出来看的东西：代码、提�
 nums2 = [
     ("7.7k", "行自写固件（APP+MID+BSP+PORT）"),
     ("0.9k", "行 PC 上位机 Python"),
-    ("45", "次 git 提交（20+ 次真实 bug 修复）"),
+    ("62", "次 git 提交（含 30+ 次真实 bug 修复）"),
     ("58", "项自动自检（verify_all）全部通过"),
-    ("634", "轮频谱记录（spectrum.csv）"),
-    ("2206", "帧通信记录（frames.csv）"),
-    ("10", "条告警记录掉电持久化实测"),
+    ("1035", "轮频谱记录（spectrum.csv）"),
+    ("3203", "帧通信记录（frames.csv）"),
+    ("13", "条告警/收尾日志（Flash 环，掉电保留）"),
     ("0", "次看门狗复位（正常运行时）"),
 ]
 for i, (v, l) in enumerate(nums2):
