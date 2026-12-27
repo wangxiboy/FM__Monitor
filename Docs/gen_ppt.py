@@ -451,7 +451,7 @@ for i, (t, p, st, d) in enumerate(tasks):
     yy += 0.66
 tb(s, x, 5.95, 5.8, 0.95,
    "heap_4，configTOTAL_HEAP_SIZE = 9728 B；tick 1000 Hz\n"
-   "实测栈剩余：SCAN 164 / JUDGE 95 / NET 71 / UI 61 words（最低）；堆余 ~110 B",
+   "实测栈剩余：SCAN 156 / JUDGE 97 / NET 71 / UI 175 words；堆余 ~1.26 KB",
    10.2, False, MUTED, ls=1.3)
 
 # ================================================================ 07 功能1 实现
@@ -718,8 +718,8 @@ for i, (t, d) in enumerate(tiles2):
     tb(s, bx + 0.22, by + 0.16, 3.5, 0.4, t, 14, True, ACCENT)
     tb(s, bx + 0.22, by + 0.66, 3.5, 0.9, d, 10.5, False, TEXT, ls=1.3)
 tb(s, 0.62, 5.45, 12.1, 1.1,
-   "资源：Flash 47,880 B / 56 KB（83.5%）· RAM 20,136 B / 20 KB（98.3%）· FreeRTOS 堆 9,728 B（余 ~110 B）\n"
-   "实测栈水位（words，最低）：SCAN 164 · JUDGE 95 · NET 71 · UI 61；看门狗复位原因寄存器可查（0 = 正常）",
+   "资源：Flash 47,636 B / 56 KB（83.1%）· RAM 20,120 B / 20 KB（98.2%）· FreeRTOS 堆 9,728 B（余 ~1.26 KB）\n"
+   "实测栈水位（words）：SCAN 156 · JUDGE 97 · NET 71 · UI 175（本次运行）；看门狗复位原因寄存器可查（0 = 正常）",
    11, False, TEXT, ls=1.35)
 tb(s, 0.62, 6.45, 12.1, 0.4,
    "OLED 整屏限 500 ms 刷一次（软 I²C 1 KB ≈ 180 ms）→ 按键/串口轮询回到 ~200 ms 周期",
