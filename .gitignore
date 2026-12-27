@@ -39,3 +39,6 @@ Docs/PPT口播稿.md
 
 # ---- Docs 只留本地，不进仓库 ----
 Docs/
+
+# ---- Upload 上传用副本，不进仓库 ----
+Upload/
