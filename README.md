@@ -11,7 +11,7 @@
 
 | 姓名 | 角色 | 负责内容 |
 |---|---|---|
-| **王思博**（组长） | 总体架构 / 固件核心 / 主讲 | 四层架构与 FreeRTOS 六任务划分；`app_tasks.c`、`app_console.c`、`app_report.c`；`mid_scan.c`、`mid_judge.c`、`mid_alarm.c`、`mid_wl_build.c`、`mid_station_db.c`、`mid_log_ring.c`、`mid_time.c`；`app_config.h`、`common.h`；联调定位（看门狗/栈/I²C 并发/判定参数）；GitHub 维护、演示脚本、答辩主讲 |
+| **王思博**（组长） | 总体架构 / 固件核心 / 主讲 | 四层架构与 FreeRTOS 五任务划分；`app_tasks.c`、`app_console.c`、`app_report.c`；`mid_scan.c`、`mid_judge.c`、`mid_alarm.c`、`mid_wl_build.c`、`mid_station_db.c`、`mid_log_ring.c`、`mid_time.c`；`app_config.h`、`common.h`；联调定位（看门狗/栈/I²C 并发/判定参数）；GitHub 维护、演示脚本、答辩主讲 |
 | **李硕** | 硬件与底层驱动 | 硬件选型与接线（STM32F103C8T6 / TEA5767 / OLED / ESP-01S / 按键 / LED / 电源 / 天线）；接线图 `Docs/wiring.png`；`hw_port_stm32f1.c`、`bsp_tea5767.c`、`bsp_oled.c`（+ `oled_font.c`）、`bsp_key.c`、`bsp_audio.c`、`bsp_flash.c`；硬件调试（OLED 软 I²C 时序 / 上电延时 / NACK 恢复、I²C 接触、天线） |
 | **廖锡** | 通信与上位机 | `bsp_esp8266.c`（AT 状态机 / +IPD 解析 / 退避重连）；`mid_proto.c`、`mid_net_at.c`（TCP 帧格式、上报节拍、断网缓存）；`HOST/pc_monitor/*.py`（`server.py`、`ui.py`、`proto.py`：瀑布图 / 频谱曲线 / 告警列表 / 节点状态 / 控制按钮）；上下位机联调、网络配置（热点 / IP / 防火墙） |
 
@@ -27,7 +27,7 @@
 | Flash 占用 | 43384 B / 56 KB（75.7%），其中 .text 36.2KB / .rodata 6.8KB |
 | RAM 占用 | 20040 B / 20 KB（97.9%）：.data+.bss 17.1KB + 主栈 2KB + newlib 堆 0.5KB（FreeRTOS 堆 9.5KB，任务栈都从这里出） |
 | 分层检查 | ✅ python Docs/check_layers.py 全项通过（无越层、无 malloc、栈预算够） |
-| 已实现 | 全频段扫描、噪声底、六级判定、告警状态机、白名单 Flash A/B 双页、环形日志、ESP8266 AT 状态机 + 上报、OLED、按键、串口命令行、FreeRTOS 六任务 |
+| 已实现 | 全频段扫描、噪声底、六级判定、告警状态机、白名单 Flash A/B 双页、环形日志、ESP8266 AT 状态机 + 上报、OLED、按键、串口命令行、FreeRTOS 五任务 |
 | 看门狗 | ✅ 独立看门狗已启用（2s 超时，MonTask 每秒喂），可用 `FM_ENABLE_WDG 0` 关掉调试 |
 | 未实现（预留接口） | SD 卡 + FatFs 音频取证（`FM_ENABLE_SD/AUDIO` 已留开关与桩）、多点协同、IF 频偏判据的阈值标定（`FM_USE_IF_FINGERPRINT` 默认 0） |
 
@@ -42,7 +42,7 @@
 | 层       | 文件                                                         | 作用                                                         |
 | -------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | **HOST** | `server.py` / `ui.py` / `proto.py`                           | TCP 服务端、瀑布图界面、帧编解码                             |
-| **APP**  | `main.c` `app_tasks.c` `app_console.c` `app_report.c` `log.c` `fmt.c` `stm32f10x_it.c` + `oled_font.c` | 六任务、命令分发、串口命令行、文本报告、日志、snprintf、异常转储 |
+| **APP**  | `main.c` `app_tasks.c` `app_console.c` `app_report.c` `log.c` `fmt.c` `stm32f10x_it.c` + `oled_font.c` | 五任务、命令分发、串口命令行、文本报告、日志、snprintf、异常转储 |
 | **MID**  | `mid_scan` `mid_judge` `mid_alarm` `mid_station_db` `mid_log_ring` `mid_wl_build` `mid_time` `mid_proto` `mid_net_at`（9 个模块 18 文件） | 扫描/判定/告警/白名单/日志/建库/时间/协议/网络节拍，**纯 C 不碰硬件** |
 | **BSP**  | `bsp_tea5767` `bsp_esp8266` `bsp_oled` `bsp_flash` `bsp_key` `bsp_audio` `bsp_sdcard`（7 个 14 文件） | 各芯片驱动，只调 `hw_port_*`                                 |
 | **PORT** | `hw_port_stm32f1.c` `os_port_freertos.c` `syscalls.c`        | 唯一碰寄存器、唯一 include FreeRTOS                          |

@@ -34,7 +34,9 @@
 #include "bsp_flash.h"
 #include "bsp_oled.h"
 #include "bsp_key.h"
+#if FM_ENABLE_AUDIO
 #include "bsp_audio.h"
+#endif
 #include "bsp_esp8266.h"
 
 /* MID */
@@ -49,14 +51,18 @@
 
 /* ------------------------------------------------------------ 同步对象 */
 static os_event_t s_evt;
-static os_queue_t s_alarm_q;
+#if FM_ENABLE_AUDIO
+static os_queue_t s_alarm_q;   /* 只有启用音频取证才需要告警队列 */
+#endif
 static os_queue_t s_cmd_q;
 
 /* ------------------------------------------------------------ 任务句柄 */
 static os_task_t s_t_scan;
 static os_task_t s_t_judge;
 static os_task_t s_t_net;
+#if FM_ENABLE_AUDIO
 static os_task_t s_t_audio;
+#endif
 static os_task_t s_t_ui;
 static os_task_t s_t_mon;
 
@@ -163,12 +169,15 @@ static void task_judge(void *arg)
              * 这里显式喂一次狗，避免 MonTask 被抢占太久导致 IWDG 复位。 */
             os_wdg_feed();
 
-            /* 三路落地：本地日志（掉电不丢）、网络（断了会缓存）、音频（取证） */
+            /* 两路落地：本地日志（掉电不丢）、网络（断了会缓存）；
+             * 音频取证未启用（FM_ENABLE_AUDIO=0），不再有取证任务/队列。 */
             (void)log_ring_append(&list[i]);
             os_wdg_feed();
             (void)net_send_alarm(&list[i]);
             os_wdg_feed();
+#if FM_ENABLE_AUDIO
             (void)os_queue_put(s_alarm_q, &list[i], 0u);
+#endif
         }
         if (n) {
             /* 告警灯：只要有频点还处于 ALARM 状态就亮；全部 CLOSED（信号消失）
@@ -201,6 +210,7 @@ static void task_net(void *arg)
 }
 
 /* ============================================================ 取证任务 */
+#if FM_ENABLE_AUDIO
 static void task_audio(void *arg)
 {
     (void)arg;
@@ -223,6 +233,7 @@ static void task_audio(void *arg)
         }
     }
 }
+#endif /* FM_ENABLE_AUDIO */
 
 /* ============================================================ 界面任务 */
 static void ui_render(void)
@@ -670,9 +681,15 @@ int app_init(void)
 
     /* 1) 同步对象 —— 先建，后面所有任务都依赖它们 */
     s_evt = os_event_create();
+#if FM_ENABLE_AUDIO
     s_alarm_q = os_queue_create(sizeof(alarm_t), FM_ALARM_Q_LEN);
+#endif
     s_cmd_q = os_queue_create(sizeof(cmd_t), FM_CMD_Q_LEN);
+#if FM_ENABLE_AUDIO
     if (!s_evt || !s_alarm_q || !s_cmd_q) {
+#else
+    if (!s_evt || !s_cmd_q) {
+#endif
         LOG_E("create sync objects failed");
         return APP_ERR_NOMEM;
     }
@@ -686,7 +703,9 @@ int app_init(void)
     (void)log_ring_init();
     (void)oled_init();
     (void)key_init();
+#if FM_ENABLE_AUDIO
     (void)audio_init();
+#endif
     (void)net_init();
     net_set_cmd_cb(on_net_cmd);
 
@@ -709,8 +728,10 @@ int app_init(void)
                        FM_TASK_JUDGE_STACK, FM_TASK_JUDGE_PRIO) != 0 ||
         os_task_create(&s_t_net, "NET", task_net, NULL,
                        FM_TASK_NET_STACK, FM_TASK_NET_PRIO) != 0 ||
+#if FM_ENABLE_AUDIO
         os_task_create(&s_t_audio, "AUDIO", task_audio, NULL,
                        FM_TASK_AUDIO_STACK, FM_TASK_AUDIO_PRIO) != 0 ||
+#endif
         os_task_create(&s_t_ui, "UI", task_ui, NULL,
                        FM_TASK_UI_STACK, FM_TASK_UI_PRIO) != 0 ||
         os_task_create(&s_t_mon, "MON", task_mon, NULL,
