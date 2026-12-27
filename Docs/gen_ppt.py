@@ -318,22 +318,22 @@ tb(s, cols[2][0], 1.42, cols[2][1], 0.3, "状态", 11.5, True, MUTED)
 rect(s, 0.6, 1.75, 12.13, 0.02, fill="E2E8F0", rounded=False)
 items = [
     ("① FM 收音 + 连续自动搜台，记录节目频道电平",
-     "TEA5767 全频段 206 点；每点驻留 20 ms、读 3 次取中位；一轮 4.5 s，默认 30 s 周期\n"
-     "电平落四处：OLED 频谱柱 / 上位机瀑布图+曲线 / 串口 DUMP CSV / 上位机 spectrum.csv"),
+     "方法：TEA5767 硬件 I²C 调频（PLL=(f+225)×1000/8192），87.5~108.0 共 206 点×0.1 MHz；每点驻留 20 ms 后读场强 3 次取中位；噪声底取 206 点 30% 分位。\n"
+     "思路：扫描与判定解耦——SCAN 只扫只记录，双缓冲快照供判定/显示读“上一块”；周期 30 s（PERIOD 10~3600）可调；电平落四处：OLED 柱 / 瀑布图+曲线 / DUMP / spectrum.csv。"),
     ("② Flash 存合法频道 + 参数特征；发现可疑新频道或已知频道异常，记录本地数据库",
-     "建库白名单（6 轮 60% 命中、独立峰）→ 六判据打分 → 3 轮确认 ALARM / 5 轮 CLOSED\n"
-     "告警写 Flash 环形日志 384 条 + EVT 上传 + OLED 告警页 + PB5 灯"),
+     "方法：BUILD 期 ≥6 轮统计每点命中率 / 场强范围 / 昼夜（独立峰 + ±0.1 MHz 邻频容差），≥60% 命中进候选 → COMMIT 写 Flash A/B 双页（seq+CRC16）。\n"
+     "思路：把“合法”量化为可比较的基线——MONITOR 期每轮逐点按判据打分（门限 4），0.2 MHz 通道聚合防平顶抖动，连中 3 轮 ALARM / 连失 5 轮 CLOSED；告警写 384 条日志环 + EVT 上传 + OLED 告警页 + PB5 灯。"),
     ("③ ESP8266 WiFi + PC 模拟监测系统：通信 / 上传 / 接收命令",
-     "ESP-AT 状态机（RESET→AT→JOIN→TCP→ONLINE→BACKOFF）；TCP 自定义帧 HB/SPEC/EVT/TXT\n"
-     "PC 端 ui.py：瀑布图、频谱曲线、告警列表、状态、9 个控制按钮"),
+     "方法：ESP-01S 跑非阻塞 AT 状态机（RESET→AT→JOIN→TCP→ONLINE→BACKOFF，退避 2/4/8/16/32 s，90 s 静默重连）；CIPSEND 等 “>” 与 SEND OK 同步；+IPD,<len>: 定长解析。\n"
+     "思路：判定与上报分离——告警先入静态待发队列由 NET 任务统一发（不与 AT 抢 UART）；断网缓存 24 条补传；帧 $FMM,...*CRC16；PC 端 tkinter 无依赖：瀑布图 / 频谱曲线 / 告警列表 / 状态 / 9 按钮。"),
     ("④ 使用 RTOS 实现多任务",
-     "FreeRTOS V10.5.1：SCAN / JUDGE / NET / AUDIO / UI / MON 六任务\n"
-     "独立看门狗 2 s、栈水位与堆余量每 30 s 上报、优先抢占+时间片"),
+     "方法：四层单向依赖 APP/MID/BSP/PORT（MID 不碰硬件）；FreeRTOS V10.5.1 六任务 SCAN(4)/JUDGE(3)/NET(2)/AUDIO(2)/UI(1)/MON(1)；事件组 + 命令队列 + 互斥量（TEA5767 扫描/复扫串行化）。\n"
+     "思路：任务间只通过快照 / 队列 / 事件通信，临界区只做拷贝；IWDG 2 s 由 MON 每秒喂；栈水位 + 堆余量每 30 s 上报；双缓冲让扫描不停顿。"),
 ]
 y = 1.90
 for i, (req, impl) in enumerate(items):
     tb(s, 0.6, y + 0.08, 3.15, 1.0, req, 12.5, True, INK, ls=1.25)
-    tb(s, 3.95, y + 0.08, 6.9, 1.0, impl, 11.2, False, TEXT, ls=1.25)
+    tb(s, 3.95, y + 0.06, 6.95, 1.02, impl, 9.6, False, TEXT, ls=1.18)
     tb(s, 11.05, y + 0.08, 1.7, 0.35, "✔ 已实现", 12, True, ACCENT)
     y += 1.13
     if i < 3:
