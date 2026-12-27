@@ -11,7 +11,7 @@
 | 接线 | TEA5767：VCC 5V、GND、SCL→PB6、SDA→PB7、ANT 接导线；OLED：VCC 3.3V、GND、SCL→PB8、SDA→PB9；ESP-01S 已配好（SSID FMMon）| 看接线图 `Docs/wiring.png` |
 | 固件 | 最新版（含 TUNE、门限默认 4）| 开机日志第一行 `build: ...` |
 | 手机热点 | 2.4G，SSID `FMMon`，密码 `i9t46ack9y6f` | 手机热点页 |
-| PC 连热点 | IPv4 = `10.116.198.111` | `ipconfig` |
+| PC 连热点 | IPv4 = `10.133.96.111` | `ipconfig` |
 | 上位机 | `cd HOST\pc_monitor` → `python ui.py`（可加 `--topmost`）| 窗口出来；`netstat -ano \| findstr :8080` 有 LISTENING |
 | 串口终端 | 115200 8N1，勾“发送新行” | 敲 `STATUS` 有回包 |
 
@@ -28,10 +28,10 @@ db: 5 entries, page=A seq=.. flags=0x0001
 whitelist: 5 entries, page A(...,ok=1) B(...,ok=1)
 boot mode = MONITOR
 TEA   init ok (pll=12003)
-net cfg from flash: ssid=FMMon -> 10.116.198.111:8080
+net cfg from flash: ssid=FMMon -> 10.133.96.111:8080
 tasks created, heap free = 816 bytes
 starting scheduler ...
-online -> 10.116.198.111:8080
+online -> 10.133.96.111:8080
 TIME  time synced, unix=...
 ```
 

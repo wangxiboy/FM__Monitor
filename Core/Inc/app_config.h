@@ -135,9 +135,9 @@
 
 /* --------------------------------------------------------- 网络默认值 */
 /* 交付前改成现场路由器的 SSID / 密码；也可用串口命令 CFG 运行时改并存入 Flash */
-#define FM_NET_SSID             "FM_MONITOR"
-#define FM_NET_PASS             "12345678"
-#define FM_NET_SERVER_IP        "192.168.4.2"
+#define FM_NET_SSID             "FMMon"
+#define FM_NET_PASS             "i9t46ack9y6f"
+#define FM_NET_SERVER_IP        "10.133.96.111"
 #define FM_NET_SERVER_PORT      8080u
 
 #define FM_NET_HB_MS            30000u  /* 心跳周期                       */

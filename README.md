@@ -226,7 +226,7 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 | `LOG 20` | 打印最近 20 条告警记录 |
 | `LOGCLR` | 清空日志 |
 | `DBG` | 白名单双页自检（哪页有效、CRC 对不对） |
-| `NET ssid pass 192.168.4.2 8080` | 现场改网，不用重烧 |
+| `NET ssid pass <PC_IP> 8080` | 现场改网，不用重烧（IP 随热点变化，用 ipconfig 查）|
 | `NETSTAT` | 网络与上报统计 |
 | `RESET` | 软复位 |
 
