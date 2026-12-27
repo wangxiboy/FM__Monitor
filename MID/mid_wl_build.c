@@ -214,6 +214,22 @@ int wlb_commit(uint8_t min_pct, uint16_t *added)
         }
         f10 = (uint16_t)(FM_FREQ_MIN + i);
 
+        /* 同一个 0.2 MHz 通道（平顶两格）里如果已经有一条白名单
+         * （之前建库或手动加过），先删掉那一条再写入本次候选：
+         * 否则多次 COMMIT 会把 93.3 与 93.4、96.3 与 96.4 这类
+         * 平顶两格都留在白名单里，删掉其中一条时邻频容差会把另一条
+         * 当成合法台、导致“删了频道却不报警”。 */
+        {
+            uint16_t mate = (uint16_t)(FM_FREQ_MIN + ((uint16_t)(i ^ 1u)));
+            if (mate != f10) {
+                if (wl_find(mate) != NULL) {
+                    (void)wl_del(mate);
+                    LOG_I("commit: drop plateau mate %u.%u",
+                          FM_FREQ_TO_MHZ(mate), FM_FREQ_FRAC(mate));
+                }
+            }
+        }
+
         /* 时段默认 0-0 = 全天允许。
          * 收窄时段必须有人实测确认，否则会把"24 小时播出的合法台"
          * 在凌晨判成"夜间冒用"——这是最典型的自伤式误报。 */
