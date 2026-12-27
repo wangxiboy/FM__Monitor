@@ -237,7 +237,7 @@ def arrow(s, x1, y1, x2, y2, color=ACCENT, w=1.5):
     ln.append(tail)
     return conn
 
-TOTAL_PAGES = 18
+TOTAL_PAGES = 16
 _PAGE_NO = [1]   # 封面占第 1 页，header() 每调用一次 +1
 
 def header(s, title, sub=None, idx=None):
@@ -699,59 +699,6 @@ for c in cmds:
     yy += 0.46
 s.shapes.add_picture(ASSET_UI_BUILD, Inches(7.3), Inches(1.42), width=Inches(5.45))
 tb(s, 7.3, 5.32, 5.45, 0.3, "ui.py 运行截图：瀑布图（每轮一行）+ 最新频谱曲线 + 节点状态/控制区", 9.2, False, FAINT)
-
-# ================================================================ 13 可靠性
-s = add_slide()
-header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 5 个任务 + 网络 + 显示：靠这些机制兜底", 16)
-tiles2 = [
-    ("看门狗 2 s", "独立 IWDG；MON 任务每 1 s 喂狗\n告警路径显式喂狗，防长操作复位"),
-    ("双缓冲快照", "扫描写下一块，判定读上一块\n临界区只做拷贝，绝不 I/O"),
-    ("Flash A/B + CRC", "白名单/网络配置双页轮流写\n回读校验失败保留旧页"),
-    ("环形日志 384 条", "6 页 × 64 条；满了覆盖最旧\n串口 LOG/LOGCLR 可查看/清空"),
-    ("断网缓存 24 条", "EVT 发送失败入缓存\n重连后补传（report cached+）"),
-    ("自动重连/恢复", "ESP 退避重连；OLED 5 s 重试初始化\n按键/串口/网络命令三路同源"),
-]
-for i, (t, d) in enumerate(tiles2):
-    bx = 0.6 + (i % 3) * 4.08
-    by = 1.45 + (i // 3) * 1.85
-    rect(s, bx, by, 3.9, 1.65, fill="F8FAFC", line="E2E8F0")
-    tb(s, bx + 0.22, by + 0.16, 3.5, 0.4, t, 14, True, ACCENT)
-    tb(s, bx + 0.22, by + 0.66, 3.5, 0.9, d, 10.5, False, TEXT, ls=1.3)
-tb(s, 0.62, 5.45, 12.1, 1.1,
-   "资源：Flash 47,636 B / 56 KB（83.1%）· RAM 20,120 B / 20 KB（98.2%）· FreeRTOS 堆 9,728 B（余 ~1.26 KB）\n"
-   "实测栈水位（words）：SCAN 156 · JUDGE 97 · NET 71 · UI 175（本次运行）；看门狗复位原因寄存器可查（0 = 正常）",
-   11, False, TEXT, ls=1.35)
-tb(s, 0.62, 6.45, 12.1, 0.4,
-   "OLED 整屏限 500 ms 刷一次（软 I²C 1 KB ≈ 180 ms）→ 按键/串口轮询回到 ~200 ms 周期",
-   10, False, MUTED)
-
-# ================================================================ 14 工作量与验收
-s = add_slide()
-header(s, "工作量与验收数据", "能拿出来看的东西：代码、提交、自检、实测记录、现场演示", 17)
-nums2 = [
-    ("7.7k", "行自写固件（APP+MID+BSP+PORT）"),
-    ("0.9k", "行 PC 上位机 Python"),
-    ("62", "次 git 提交（含 30+ 次真实 bug 修复）"),
-    ("58", "项自动自检（verify_all）全部通过"),
-    ("1035", "轮频谱记录（spectrum.csv）"),
-    ("3203", "帧通信记录（frames.csv）"),
-    ("13", "条告警/收尾日志（Flash 环，掉电保留）"),
-    ("0", "次看门狗复位（正常运行时）"),
-]
-for i, (v, l) in enumerate(nums2):
-    bx = 0.6 + (i % 4) * 3.09
-    by = 1.5 + (i // 4) * 1.55
-    rect(s, bx, by, 2.88, 1.38, fill=PANEL)
-    tb(s, bx + 0.2, by + 0.12, 2.5, 0.6, v, 30, True, ACCENT)
-    tb(s, bx + 0.2, by + 0.82, 2.55, 0.5, l, 9.2, False, TEXT, ls=1.15)
-tb(s, 0.62, 4.75, 12.1, 1.7,
-   "几个真实的坑（都记在 git 提交里）：看门狗 2 s 复位（DMA1 时钟没开）· 任务栈溢出（日志栈 628→472 B）\n"
-   "空白名单存不进网络配置（Flash 拒 0 长度写）· ESP 缺 CWMODE=1 / +IPD 解析 / SEND OK 同步\n"
-   "判定：25 kHz 复扫放错位置、平顶被邻频否掉、UTC 当北京时间、EVT 与 AT 抢 UART → 静态待发队列",
-   10.5, False, TEXT, ls=1.4)
-tb(s, 0.62, 6.55, 12.1, 0.4,
-   "代码与文档：README（接线/协议/命令/验收）· Docs/DEMO.md（演示脚本）· 工程说明 docx/pdf · 接线图 · 自检脚本",
-   10, False, MUTED)
 
 # ================================================================ 16 结束
 s = add_slide()
