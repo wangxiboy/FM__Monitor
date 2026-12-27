@@ -237,7 +237,7 @@ def arrow(s, x1, y1, x2, y2, color=ACCENT, w=1.5):
     ln.append(tail)
     return conn
 
-TOTAL_PAGES = 20
+TOTAL_PAGES = 19
 _PAGE_NO = [1]   # 封面占第 1 页，header() 每调用一次 +1
 
 def header(s, title, sub=None, idx=None):
@@ -781,29 +781,6 @@ tb(s, 0.62, 4.75, 12.1, 1.7,
 tb(s, 0.62, 6.55, 12.1, 0.4,
    "代码与文档：README（接线/协议/命令/验收）· Docs/DEMO.md（演示脚本）· 工程说明 docx/pdf · 接线图 · 自检脚本",
    10, False, MUTED)
-
-# ================================================================ 15 演示流程
-s = add_slide()
-header(s, "现场演示流程（10 分钟）", "先看正常监测，再制造一个“陌生频点”看告警，最后掉电验证 + 恢复", 18)
-demo = [
-    ("1", "上电自检", "串口：TEA5767 OK · db: 6 entries flags=0x0001 · online · time synced", "10 s"),
-    ("2", "按键 + OLED", "KEY1 翻三页：1/3 状态 · 2/3 频谱柱状图 · 3/3 最近告警；KEY2 立即扫描", "1 min"),
-    ("3", "上位机", "瀑布图 / 曲线；点 看状态 STATUS、看白名单、立即扫描", "1.5 min"),
-    ("4", "告警演示", "WL DEL 963（不 WSAVE）→ 等 3 轮（或 HITS 1）→ ALARM 96.4 MHz", "1.7 min"),
-    ("5", "掉电保持", "RESET → log ring: N records；上位机自动重连；白名单仍 5 条", "30 s"),
-    ("6", "恢复", "WLOAD → 连失 5 轮 → closed；灯灭、告警数回 0", "2.5 min"),
-    ("7", "听台（可选）", "TUNE 934 → LISTEN 93.4 MHz（耳机出声）→ TUNE 0 回扫描", "30 s"),
-]
-yy = 1.45
-for num, nm, d, t in demo:
-    tb(s, 0.62, yy, 0.4, 0.4, num, 16, True, ACCENT)
-    tb(s, 1.05, yy + 0.02, 1.7, 0.35, nm, 12.5, True, INK)
-    tb(s, 2.8, yy + 0.03, 7.9, 0.4, d, 10.5, False, TEXT)
-    tb(s, 11.0, yy + 0.03, 1.3, 0.35, t, 10, False, MUTED, align=PP_ALIGN.RIGHT)
-    yy += 0.70
-tb(s, 0.62, 6.65, 12.1, 0.35,
-   "应急：WLOAD 恢复白名单 · THR 4 · PERIOD 30 · 模式卡 BUILD 用 MONITOR（或等 6 轮 COMMIT 60）",
-   9.8, False, MUTED)
 
 # ================================================================ 16 结束
 s = add_slide()
