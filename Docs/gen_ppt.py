@@ -237,7 +237,7 @@ def arrow(s, x1, y1, x2, y2, color=ACCENT, w=1.5):
     ln.append(tail)
     return conn
 
-TOTAL_PAGES = 19
+TOTAL_PAGES = 18
 _PAGE_NO = [1]   # 封面占第 1 页，header() 每调用一次 +1
 
 def header(s, title, sub=None, idx=None):
@@ -270,45 +270,12 @@ tb(s, 0.9, 3.75, 11.6, 0.5,
 tb(s, 0.9, 4.75, 11.6, 0.9,
    "全频段 206 点自动扫描      ·      建库白名单      ·      连中 3 轮确认告警\n"
    "本地 Flash 数据库      ·      PC 上位机瀑布图 / 频谱曲线 / 告警列表", 15, False, MUTED, ls=1.35)
+tb(s, 0.9, 5.55, 11.9, 0.34,
+   "团队分工　王思博（组长）· 总体架构 / 固件核心 / 主讲　｜　李硕 · 硬件与接线 / 底层驱动　｜　廖锡 · 通信 / 上位机",
+   11.5, False, TEXT)
 tb(s, 0.9, 6.45, 11.6, 0.4,
-   "汇报人：组长      ｜      2026 年 12 月      ｜      github.com/wangxiboy/FM__Monitor",
+   "主讲：王思博      ｜      2026 年 12 月      ｜      github.com/wangxiboy/FM__Monitor",
    11, False, FAINT)
-
-# ================================================================ 02 团队分工
-s = add_slide()
-header(s, "团队分工", "组长 王思博 · 成员 李硕 · 成员 廖锡")
-team = [
-    ("王思博", "组长 · 总体架构 / 固件核心 / 答辩主讲",
-     ["总体方案与架构：四层结构、FreeRTOS 六任务",
-      "固件核心：扫描 / 判定 / 告警状态机 / 建库 / 调度",
-      "串口命令行、文本报告、联调与问题定位",
-      "GitHub 维护、演示脚本、答辩主讲"],
-     "交付：固件核心代码 · 演示脚本 · 答辩主讲"),
-    ("李硕", "成员 · 硬件与底层驱动",
-     ["硬件选型与接线（STM32 / TEA5767 / OLED / ESP-01S）",
-      "接线图 Docs/wiring.png 整理与维护",
-      "底层驱动：TEA5767 / OLED / 按键 / Flash（白名单 A/B、日志环）",
-      "硬件调试：OLED 时序、I²C 接触、天线"],
-     "交付：驱动代码 · 接线图 · 硬件章节报告"),
-    ("廖锡", "成员 · 通信与上位机",
-     ["ESP8266 驱动与 AT 状态机（连接 / 重连 / 收发）",
-      "网络层：TCP 帧协议 HB/SPEC/EVT/TXT、上报与命令、断网缓存",
-      "PC 上位机：ui.py 瀑布图/频谱曲线/告警列表、server.py、proto.py",
-      "上下位机联调、网络配置"],
-     "交付：网络层与上位机代码 · 通信章节报告"),
-]
-for i, (name, role, bullets, deliver) in enumerate(team):
-    cx = 0.6 + i * 4.13
-    rect(s, cx, 1.5, 3.9, 4.85, fill=PANEL)
-    rect(s, cx, 1.5, 3.9, 0.08, fill=ACCENT, rounded=False)
-    tb(s, cx + 0.25, 1.72, 3.4, 0.5, name, 22, True, INK)
-    tb(s, cx + 0.25, 2.22, 3.45, 0.3, role, 10.5, True, ACCENT)
-    tb(s, cx + 0.25, 2.72, 3.45, 2.7, "\n".join("· " + b for b in bullets), 9.8,
-       False, TEXT, ls=1.3)
-    tb(s, cx + 0.25, 5.62, 3.45, 0.5, deliver, 9.2, False, MUTED, ls=1.2)
-tb(s, 0.6, 6.55, 12.1, 0.4,
-   "共同：每人一份大作业报告（9 章模板，各自章节详写）· 阶段汇报与最终汇报 PPT 共同审阅 · 演示排练与现场答辩",
-   10, False, MUTED)
 
 # ================================================================ 02 成果一页看懂
 s = add_slide()
