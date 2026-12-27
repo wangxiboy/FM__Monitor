@@ -301,8 +301,8 @@ tb(s, 0.6, 4.3, 12.1, 0.4, "系统链路", 13, True, INK)
 rect(s, 0.6, 4.78, 12.1, 1.35, fill="F8FAFC", line="E2E8F0")
 tb(s, 0.85, 4.95, 11.6, 1.05,
    "TEA5767 调谐/读数  →  SCAN 扫 206 点  →  双缓冲快照  →  JUDGE 建库/打分/状态机  →  "
-   "ALARM 三路落地\n"
-   "（Flash 日志环 384 条 · TCP EVT 帧 · 音频取证预留）  →  OLED 显示  +  NET 上传  →  PC 上位机",
+   "ALARM 落地\n"
+   "（Flash 日志环 384 条 · TCP EVT 帧 · OLED 告警页 + PB5 灯）  →  OLED 显示  +  NET 上传  →  PC 上位机",
    12.5, False, TEXT, ls=1.35)
 tb(s, 0.6, 6.35, 12.1, 0.4,
    "附加：OLED 三页手动翻页（KEY1）· 按键立即扫描（KEY2）· TUNE 听台 · 串口命令行 24 条 · 双 I²C 物理隔离",
@@ -327,7 +327,7 @@ items = [
      "方法：ESP-01S 跑非阻塞 AT 状态机（RESET→AT→JOIN→TCP→ONLINE→BACKOFF，退避 2/4/8/16/32 s，90 s 静默重连）；CIPSEND 等 “>” 与 SEND OK 同步；+IPD,<len>: 定长解析。\n"
      "思路：判定与上报分离——告警先入静态待发队列由 NET 任务统一发（不与 AT 抢 UART）；断网缓存 24 条补传；帧 $FMM,...*CRC16；PC 端 tkinter 无依赖：瀑布图 / 频谱曲线 / 告警列表 / 状态 / 9 按钮。"),
     ("④ 使用 RTOS 实现多任务",
-     "方法：四层单向依赖 APP/MID/BSP/PORT（MID 不碰硬件）；FreeRTOS V10.5.1 六任务 SCAN(4)/JUDGE(3)/NET(2)/AUDIO(2)/UI(1)/MON(1)；事件组 + 命令队列 + 互斥量（TEA5767 扫描/复扫串行化）。\n"
+     "方法：四层单向依赖 APP/MID/BSP/PORT（MID 不碰硬件）；FreeRTOS V10.5.1 五任务 SCAN(4)/JUDGE(3)/NET(2)/UI(1)/MON(1)；事件组 + 命令队列 + 互斥量（TEA5767 扫描/复扫串行化）。\n"
      "思路：任务间只通过快照 / 队列 / 事件通信，临界区只做拷贝；IWDG 2 s 由 MON 每秒喂；栈水位 + 堆余量每 30 s 上报；双缓冲让扫描不停顿。"),
 ]
 y = 1.90
@@ -353,7 +353,7 @@ b = rect(s, 3.25, 1.45, 4.7, 4.1, fill="F8FAFC", line="CBD5E1")
 tb(s, 3.45, 1.52, 4.3, 0.35, "STM32F103C8T6 · FreeRTOS", 12.5, True, INK)
 tasks = [("SCAN", "全频段扫描"), ("JUDGE", "判定/建库/告警"),
          ("NET", "ESP AT + 上报"), ("UI", "OLED/按键/串口"),
-         ("AUDIO", "取证(预留)"), ("MON", "看门狗/统计")]
+         ("MON", "看门狗/统计")]
 for i, (name, desc) in enumerate(tasks):
     cx = 3.45 + (i % 3) * 1.52
     cy = 2.05 + (i // 3) * 1.55
@@ -387,7 +387,7 @@ arrow(s, 7.98, 3.55, 8.33, 3.55)
 arrow(s, 7.98, 4.6, 8.33, 4.6)
 arrow(s, 7.98, 6.05, 8.33, 6.05, color="94A3B8")
 tb(s, 0.55, 4.05, 2.4, 1.2, "2.4G WiFi\n手机热点 FMMon", 10.5, False, MUTED)
-tb(s, 0.55, 6.65, 6.0, 0.3, "噪声底 → 判据打分 → 状态机 → 三路落地（本地库 / 网络 / 取证）", 10.5, False, MUTED)
+tb(s, 0.55, 6.65, 6.0, 0.3, "噪声底 → 判据打分 → 状态机 → 落地（Flash 日志环 / 网络 EVT / OLED+PB5 灯）", 10.5, False, MUTED)
 
 # ================================================================ 05 硬件与接线
 s = add_slide()
@@ -420,7 +420,7 @@ header(s, "软件分层与 FreeRTOS 任务", "四层单向依赖；MID 不碰硬
 layers = [
     ("APP", "app_tasks / app_console / app_report", "只做调度：任务编排、命令分发、文本报告", "0E7490"),
     ("MID", "scan · judge · alarm · wl_build · station_db · log_ring · time · net_at", "算法与业务：扫描、判定、白名单、状态机、日志环", "0891B2"),
-    ("BSP", "tea5767 · oled · esp8266 · flash · key · audio", "器件驱动：I²C/AT/Flash/软 I²C/ADC", "0E7490"),
+    ("BSP", "tea5767 · oled · esp8266 · flash · key", "器件驱动：I²C / AT / Flash / 软 I²C", "0E7490"),
     ("PORT", "hw_port_stm32f1 · os_port(freertos) · log", "寄存器级、FreeRTOS 封装、日志", "64748B"),
 ]
 yy = 1.50
@@ -439,8 +439,7 @@ tb(s, x, 1.38, 6.0, 0.3, "任务        优先级   栈(字)   职责", 10.5, Tr
 tasks = [("SCAN", "4", "208", "全频段扫描 + 双缓冲快照"),
          ("JUDGE", "3", "320", "建库 / 打分 / 告警状态机"),
          ("NET", "2", "352", "ESP AT 状态机 + 上报/收命令"),
-         ("AUDIO", "2", "208", "音频取证（当前关闭，预留）"),
-         ("UI", "1", "320", "OLED / 按键 / 串口命令行"),
+              ("UI", "1", "320", "OLED / 按键 / 串口命令行"),
          ("MON", "1", "224", "喂狗、心跳、栈堆统计")]
 yy = 1.78
 rect(s, x, yy - 0.06, 5.75, 0.02, fill="E2E8F0", rounded=False)
@@ -703,7 +702,7 @@ tb(s, 7.3, 5.32, 5.45, 0.3, "ui.py 运行截图：瀑布图（每轮一行）+ �
 
 # ================================================================ 13 可靠性
 s = add_slide()
-header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 6 个任务 + 网络 + 显示：靠这些机制兜底", 16)
+header(s, "可靠性与工程细节", "64 KB Flash / 20 KB RAM 的 MCU 上跑 5 个任务 + 网络 + 显示：靠这些机制兜底", 16)
 tiles2 = [
     ("看门狗 2 s", "独立 IWDG；MON 任务每 1 s 喂狗\n告警路径显式喂狗，防长操作复位"),
     ("双缓冲快照", "扫描写下一块，判定读上一块\n临界区只做拷贝，绝不 I/O"),
