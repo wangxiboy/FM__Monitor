@@ -33,3 +33,6 @@ HOST/pc_monitor/__pycache__/
 _dl/
 *.log
 build.log
+
+# ---- 口播稿只留本地，不进仓库 ----
+Docs/PPT口播稿.md
