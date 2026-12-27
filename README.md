@@ -6,6 +6,17 @@
 本文档是**给接手这个工程的组员看的**。看完你应该能：把工程编出来、烧进去、在串口上看到第一轮频谱，
 并且在**不改动别人文件**的前提下加自己的功能。
 
+
+## 0.0 团队分工
+
+| 姓名 | 角色 | 负责内容 |
+|---|---|---|
+| **王思博**（组长） | 总体架构 / 固件核心 / 答辩主讲 | 四层架构与 FreeRTOS 六任务划分；`app_tasks.c`、`app_console.c`、`app_report.c`；`mid_scan.c`、`mid_judge.c`、`mid_alarm.c`、`mid_wl_build.c`、`mid_station_db.c`、`mid_log_ring.c`、`mid_time.c`；`app_config.h`、`common.h`；联调定位（看门狗/栈/I²C 并发/判定参数）；GitHub 维护、演示脚本、答辩主讲 |
+| **李硕** | 硬件与底层驱动 | 硬件选型与接线（STM32F103C8T6 / TEA5767 / OLED / ESP-01S / 按键 / LED / 电源 / 天线）；接线图 `Docs/wiring.png`；`hw_port_stm32f1.c`、`bsp_tea5767.c`、`bsp_oled.c`（+ `oled_font.c`）、`bsp_key.c`、`bsp_audio.c`、`bsp_flash.c`；硬件调试（OLED 软 I²C 时序 / 上电延时 / NACK 恢复、I²C 接触、天线） |
+| **廖锡** | 通信与上位机 | `bsp_esp8266.c`（AT 状态机 / +IPD 解析 / 退避重连）；`mid_proto.c`、`mid_net_at.c`（TCP 帧格式、上报节拍、断网缓存）；`HOST/pc_monitor/*.py`（`server.py`、`ui.py`、`proto.py`：瀑布图 / 频谱曲线 / 告警列表 / 节点状态 / 控制按钮）；上下位机联调、网络配置（热点 / IP / 防火墙） |
+
+> 共同：每人一份大作业报告（9 章模板，各自章节详写）；阶段汇报与最终汇报 PPT 共同审阅；演示排练与现场答辩。
+
 ---
 
 ## 0. 现在这个工程到了什么程度
@@ -166,28 +177,28 @@ HW     ThirdParty/{CMSIS,StdPeriph,FreeRTOS}
 
 ## 4. 找文件：谁负责什么
 
-| 文件 | 里面写什么 | 谁负责 |
+| 文件 | 里面写什么 | 谁负责（A=李硕 B=王思博 C=廖锡） |
 |---|---|---|
-| `Core/Inc/app_config.h` | **全部可调参数**（频段、驻留、周期、阈值、容量、引脚、栈大小）。改参数只改这里 | B（组长） |
-| `Core/Inc/common.h` | 跨模块的数据结构：`spectrum_t`、`wl_entry_t`、`alarm_t`、`cmd_t`、事件位 | B |
-| `Port/hw_port_stm32f1.c` | 时钟、GPIO、USART、I2C、SPI、ADC+DMA、Flash、看门狗、DWT 延时 | A |
-| `Port/os_port_freertos.c` | FreeRTOS 封装：任务、队列、互斥量、事件组 | B |
-| `BSP/bsp_tea5767.c` | 调谐、读电平/IF/立体声、总线死锁恢复 | A |
-| `BSP/bsp_esp8266.c` | AT 指令状态机、`+IPD` 定长解析、断线退避 | C |
-| `BSP/bsp_oled.c` + `Core/Src/oled_font.c` | SSD1306 驱动 + 6x8 字库（字库由 `Docs/gen_font.py` 生成） | A |
-| `BSP/bsp_flash.c` | 内部 Flash 页擦写 + CRC16/32 | B |
-| `BSP/bsp_key.c` / `bsp_audio.c` | 按键消抖 / ADC 音频 | A |
-| `MID/mid_scan.c` | 206 点扫描、双缓冲快照、噪声底 | B |
-| `MID/mid_judge.c` | 六级判定 + 25kHz 微调复扫 | B |
-| `MID/mid_alarm.c` | 告警状态机（命中计数/CLOSED） | B |
-| `MID/mid_station_db.c` | 白名单 A/B 双页持久化 | B |
-| `MID/mid_log_ring.c` | 6 页环形日志 | B |
-| `MID/mid_proto.c` | 组帧/解析/CRC16 | C |
-| `MID/mid_net_at.c` | 上报节拍、断网缓存与补传 | C |
-| `MID/mid_time.c` | 软时钟、夜间判断 | B |
-| `Core/Src/app_tasks.c` | 六个任务 + 命令分发 | B |
-| `Core/Src/app_console.c` | 串口命令行 | B |
-| `HOST/pc_monitor/*.py` | TCP 服务端、瀑布图、帧编解码 | C |
+| `Core/Inc/app_config.h` | **全部可调参数**（频段、驻留、周期、阈值、容量、引脚、栈大小）。改参数只改这里 | **王思博**（组长） |
+| `Core/Inc/common.h` | 跨模块的数据结构：`spectrum_t`、`wl_entry_t`、`alarm_t`、`cmd_t`、事件位 | 王思博 |
+| `Port/hw_port_stm32f1.c` | 时钟、GPIO、USART、I2C、SPI、ADC+DMA、Flash、看门狗、DWT 延时 | 李硕 |
+| `Port/os_port_freertos.c` | FreeRTOS 封装：任务、队列、互斥量、事件组 | 王思博 |
+| `BSP/bsp_tea5767.c` | 调谐、读电平/IF/立体声、总线死锁恢复 | 李硕 |
+| `BSP/bsp_esp8266.c` | AT 指令状态机、`+IPD` 定长解析、断线退避 | 廖锡 |
+| `BSP/bsp_oled.c` + `Core/Src/oled_font.c` | SSD1306 驱动 + 6x8 字库（字库由 `Docs/gen_font.py` 生成） | 李硕 |
+| `BSP/bsp_flash.c` | 内部 Flash 页擦写 + CRC16/32 | 王思博 |
+| `BSP/bsp_key.c` / `bsp_audio.c` | 按键消抖 / ADC 音频 | 李硕 |
+| `MID/mid_scan.c` | 206 点扫描、双缓冲快照、噪声底 | 王思博 |
+| `MID/mid_judge.c` | 六级判定 + 25kHz 微调复扫 | 王思博 |
+| `MID/mid_alarm.c` | 告警状态机（命中计数/CLOSED） | 王思博 |
+| `MID/mid_station_db.c` | 白名单 A/B 双页持久化 | 王思博 |
+| `MID/mid_log_ring.c` | 6 页环形日志 | 王思博 |
+| `MID/mid_proto.c` | 组帧/解析/CRC16 | 廖锡 |
+| `MID/mid_net_at.c` | 上报节拍、断网缓存与补传 | 廖锡 |
+| `MID/mid_time.c` | 软时钟、夜间判断 | 王思博 |
+| `Core/Src/app_tasks.c` | 六个任务 + 命令分发 | 王思博 |
+| `Core/Src/app_console.c` | 串口命令行 | 王思博 |
+| `HOST/pc_monitor/*.py` | TCP 服务端、瀑布图、帧编解码 | 廖锡 |
 
 ---
 
