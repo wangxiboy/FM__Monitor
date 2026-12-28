@@ -11,7 +11,7 @@
 
 | 姓名 | 角色 | 负责内容 |
 |---|---|---|
-| **组员 A**（组长） | 总体架构 / 固件核心 / 主讲 | 四层架构与 FreeRTOS 五任务划分；`app_tasks.c`、`app_console.c`、`app_report.c`；`mid_scan.c`、`mid_judge.c`、`mid_alarm.c`、`mid_wl_build.c`、`mid_station_db.c`、`mid_log_ring.c`、`mid_time.c`；`app_config.h`、`common.h`；联调定位（看门狗/栈/I²C 并发/判定参数）；GitHub 维护、演示脚本、答辩主讲 |
+| **组员 A**（组长） | 组长 · 扫描 / 判定 / 告警 / 建库 固件 / 主讲 | 四层架构与 FreeRTOS 五任务划分；`app_tasks.c`、`app_console.c`、`app_report.c`；`mid_scan.c`、`mid_judge.c`、`mid_alarm.c`、`mid_wl_build.c`、`mid_station_db.c`、`mid_log_ring.c`、`mid_time.c`；`app_config.h`、`common.h`；联调定位（看门狗/栈/I²C 并发/判定参数）；GitHub 维护、演示脚本、答辩主讲 |
 | **组员 B** | 硬件与底层驱动 | 硬件选型与接线（STM32F103C8T6 / TEA5767 / OLED / ESP-01S / 按键 / LED / 电源 / 天线）；接线图 `Docs/wiring.png`；`hw_port_stm32f1.c`、`bsp_tea5767.c`、`bsp_oled.c`（+ `oled_font.c`）、`bsp_key.c`、`bsp_audio.c`、`bsp_flash.c`；硬件调试（OLED 软 I²C 时序 / 上电延时 / NACK 恢复、I²C 接触、天线） |
 | **组员 C** | 通信与上位机 | `bsp_esp8266.c`（AT 状态机 / +IPD 解析 / 退避重连）；`mid_proto.c`、`mid_net_at.c`（TCP 帧格式、上报节拍、断网缓存）；`HOST/pc_monitor/*.py`（`server.py`、`ui.py`、`proto.py`：瀑布图 / 频谱曲线 / 告警列表 / 节点状态 / 控制按钮）；上下位机联调、网络配置（热点 / IP / 防火墙） |
 
